@@ -24,7 +24,7 @@ const SettingsPage = lazy(() =>
 
 const loading = <p role="status">Loading page…</p>;
 
-export const router = createBrowserRouter([
+const routes = [
   {
     path: "/",
     element: <AppShell />,
@@ -87,4 +87,6 @@ export const router = createBrowserRouter([
       },
     ],
   },
-]);
+];
+
+export const router = createBrowserRouter(routes, { basename: import.meta.env.BASE_URL });

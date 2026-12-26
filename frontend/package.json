@@ -16,7 +16,7 @@
     "format": "oxfmt . --check",
     "format:fix": "oxfmt .",
     "preview": "wrangler dev --local",
-    "deploy": "pnpm audit --audit-level high && pnpm build && wrangler deploy"
+    "deploy": "pnpm audit --audit-level high && pnpm build --mode cloudflare && wrangler deploy --env production"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",

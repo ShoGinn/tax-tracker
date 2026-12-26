@@ -42,7 +42,7 @@ GitHub Actions deploys the `tax-tracker` Worker after the required CI checks pas
 
 The workflow runs `pnpm --dir frontend run deploy`, which audits frontend dependencies, builds the app, and deploys using [frontend/wrangler.jsonc](frontend/wrangler.jsonc). For an authorized manual release, run the same command after confirming the account and `workers.dev` destination.
 
-The browser build reads the shared tables in `tax-data/`. Install the Python verification tools with `uv sync --locked --dev` and run `just test` to compare the tables with IRS, SSA, and PSLmodels values. The Cloudflare deployment consists of `frontend/dist`.
+The browser build reads the shared tables in `tax-data/`. Install the Python verification tools with `uv sync --locked --dev` and run `just test` to compare the tables with IRS, SSA, and PSLmodels values. The Cloudflare deployment consists of `frontend/dist`. The Cloudflare build reads the production asset base path from `frontend/wrangler.jsonc` and uses it for browser routing and asset URLs. Keep the production route patterns aligned with that base path. Local development uses `/`.
 
 ## Calculation scope
 
