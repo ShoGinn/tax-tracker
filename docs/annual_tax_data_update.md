@@ -208,3 +208,9 @@ Compare the output against the system's calculation for the same inputs.
 - **MFS vs Single**: MFS should match Single for all brackets EXCEPT the 35% bracket (which is half of MFJ).
 - **Additional Medicare thresholds**: These are statutory ($200k/$250k/$125k) and do NOT adjust for inflation.
 - **CTC refundable portion**: This is a separate amount from the total per-child credit.
+
+## Browser release checks
+
+Update the bracket and FICA inputs and register the year in `frontend/src/lib/calculations/tax.ts`. For paycheck withholding, use the year's IRS Publication 15-T Percentage Method schedules for automated payroll and Worksheet 1A. Update `frontend/src/lib/calculations/withholding-tables.ts` and any year-specific Form W-4 worksheet amounts used by the planner. Tax liability brackets and withholding schedules are separate published inputs.
+
+Refresh the independent PSLmodels snapshot as described above. The reference suite and browser tests require independent comparisons for the shipped years. The browser gate also checks verified provenance and runs withholding and itemized W-4 planning for every selectable year. Add independent examples for checked and unchecked Step 2(c), and for recommendations applied to the resulting payroll periods. Run `just frontend-check` and `just frontend-test-e2e` before releasing the static Cloudflare bundle.

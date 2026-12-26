@@ -12,9 +12,7 @@ import { FILING_STATUSES } from "../lib/constants";
 import { useAppConfig } from "../lib/hooks";
 import { formatCurrency, parseDecimalString } from "../lib/money";
 
-const currentYear = new Date().getFullYear();
-
-const YEARS = Array.from({ length: 4 }, (_, i) => currentYear - i + 1);
+import { selectedTaxYear, taxYears } from "../lib/taxYears";
 
 // ---------------------------------------------------------------------------
 // Shared projection result card
@@ -23,6 +21,10 @@ const YEARS = Array.from({ length: 4 }, (_, i) => currentYear - i + 1);
 const ProjectionCard = ({ result, label }: { result: ProjectYearResponse; label?: string }) => (
   <div className="card result-card">
     <h3 className="card-title">{label ?? `${result.year} Projection`}</h3>
+    <p className="helper-text">
+      Payroll tax uses gross W-2 wages and one Social Security cap. Refundable credits and the
+      enhanced senior deduction are outside this estimate.
+    </p>
     <div className="result-grid">
       <div className="result-row">
         <span>W-2 gross</span>
@@ -45,11 +47,11 @@ const ProjectionCard = ({ result, label }: { result: ProjectYearResponse; label?
         <span>{formatCurrency(parseDecimalString(result.federal_tax_liability))}</span>
       </div>
       <div className="result-row">
-        <span>FICA liability</span>
+        <span>Estimated payroll taxes (includes Additional Medicare)</span>
         <span>{formatCurrency(parseDecimalString(result.fica_liability))}</span>
       </div>
       <div className="result-row result-highlight">
-        <span>Total tax liability</span>
+        <span>Combined federal income and payroll taxes</span>
         <strong>{formatCurrency(parseDecimalString(result.total_tax_liability))}</strong>
       </div>
       <div className="result-row">
@@ -73,7 +75,7 @@ const ProjectYearTab = () => {
   const didInitialSync = useRef(false);
 
   const [fields, setFields] = useState<ProjectYearRequest>({
-    projection_year: currentYear + 1,
+    projection_year: selectedTaxYear,
     filing_status: config.filing_status,
     num_children: 0,
     age_65_plus: config.age_65_plus,
@@ -136,7 +138,7 @@ const ProjectYearTab = () => {
               value={fields.projection_year}
               onChange={(e) => set("projection_year", Number(e.target.value))}
             >
-              {YEARS.map((y) => (
+              {taxYears.map((y) => (
                 <option key={y} value={y}>
                   {y}
                 </option>
@@ -301,13 +303,20 @@ const ProjectYearTab = () => {
 // Year comparison tab
 // ---------------------------------------------------------------------------
 
+function formatYearChange({ amount, percentage }: { amount: number; percentage: number | null }) {
+  const sign = amount > 0 ? "+" : "";
+  const relative =
+    percentage === null ? "percentage unavailable for a zero base" : `${percentage.toFixed(1)}%`;
+  return `${sign}${formatCurrency(amount)} (${relative})`;
+}
+
 const CompareYearsTab = () => {
   const { config, isLoading: configLoading } = useAppConfig();
   const didInitialSync = useRef(false);
 
   const [fields, setFields] = useState<CompareYearsRequest>({
-    base_year: currentYear,
-    comparison_year: currentYear + 1,
+    base_year: taxYears.find((year) => year < selectedTaxYear) ?? selectedTaxYear,
+    comparison_year: taxYears.find((year) => year > selectedTaxYear) ?? selectedTaxYear,
     filing_status: config.filing_status,
     num_children: config.num_children,
     age_65_plus: config.age_65_plus,
@@ -443,7 +452,7 @@ const CompareYearsTab = () => {
               value={fields.base_year}
               onChange={(e) => set("base_year", Number(e.target.value))}
             >
-              {YEARS.map((y) => (
+              {taxYears.map((y) => (
                 <option key={y} value={y}>
                   {y}
                 </option>
@@ -485,7 +494,7 @@ const CompareYearsTab = () => {
               value={fields.comparison_year}
               onChange={(e) => set("comparison_year", Number(e.target.value))}
             >
-              {YEARS.map((y) => (
+              {taxYears.map((y) => (
                 <option key={y} value={y}>
                   {y}
                 </option>
@@ -545,17 +554,13 @@ const CompareYearsTab = () => {
                 <div className="result-row">
                   <span>Taxable income change</span>
                   <span className={cmp.income_change.amount >= 0 ? "text-owed" : "text-refund"}>
-                    {cmp.income_change.amount >= 0 ? "+" : ""}
-                    {formatCurrency(cmp.income_change.amount)} (
-                    {cmp.income_change.percentage.toFixed(1)}%)
+                    {formatYearChange(cmp.income_change)}
                   </span>
                 </div>
                 <div className="result-row">
-                  <span>Tax liability change</span>
+                  <span>Combined federal income and payroll tax change</span>
                   <span className={cmp.tax_change.amount >= 0 ? "text-owed" : "text-refund"}>
-                    {cmp.tax_change.amount >= 0 ? "+" : ""}
-                    {formatCurrency(cmp.tax_change.amount)} ({cmp.tax_change.percentage.toFixed(1)}
-                    %)
+                    {formatYearChange(cmp.tax_change)}
                   </span>
                 </div>
                 <div className="result-row">

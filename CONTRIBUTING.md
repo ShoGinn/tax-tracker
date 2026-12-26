@@ -22,12 +22,13 @@ just install
 just frontend-install
 ```
 
-Run the API and frontend in separate terminals:
+Run the browser app locally:
 
 ```bash
-just run
 just frontend-dev
 ```
+
+Run `just app` to test the built site with Wrangler. Use Python for the standalone reference calculations and tax-data checks.
 
 ## Making Changes
 

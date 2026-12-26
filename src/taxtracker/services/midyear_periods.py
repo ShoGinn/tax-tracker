@@ -2,15 +2,31 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
-
-from taxtracker.models.api_requests import MidYearPeriodSuggestionResponse
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from taxtracker.models.browser_records import BrowserNonTaxableIncome, BrowserPaycheck, BrowserPension
+
+
+@dataclass
+class MidYearPeriodSuggestionResponse:
+    """Remaining-period suggestions for mid-year W-4 optimization."""
+
+    tax_year: int
+    as_of_date: date
+    w2_pay_frequency: str
+    remaining_pay_periods: int
+    remaining_pension_periods: int
+    remaining_non_taxable_periods: int
+    monthly_baseline_periods: int
+    current_period_has_w2_entry: bool
+    current_month_has_pension_entry: bool
+    current_month_has_non_taxable_entry: bool
+    notes: list[str]
 
 
 class _HasPayDate(Protocol):

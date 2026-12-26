@@ -14,6 +14,6 @@ Security fixes target the latest release and the current `main` branch. Older re
 
 ## Scope Notes
 
-Tax Tracker stores personal records in browser IndexedDB and sends calculation inputs transiently to a stateless API. Reports involving browser-storage isolation, unintended server persistence, sensitive-data exposure, dependency vulnerabilities, or deployment configuration are in scope.
+Tax Tracker stores personal records in browser IndexedDB and runs calculations on the device. Reports involving browser storage isolation, unintended network transmission, sensitive-data exposure, dependency vulnerabilities, or deployment configuration are in scope.
 
 Questions about calculation correctness that do not involve a security or privacy issue should use the public bug-report form with synthetic inputs.

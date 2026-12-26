@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiClient } from "../lib/api/client";
@@ -144,6 +144,33 @@ describe("W4Page", () => {
     vi.mocked(apiClient.optimizeMidyearW4).mockResolvedValue(midYearResponse);
   });
 
+  it("submits zero itemized deductions explicitly and identifies the income-tax-only scope", async () => {
+    vi.mocked(apiClient.optimizeW4).mockResolvedValue(midYearResponse);
+    renderWithQueryClient();
+    await waitFor(() => expect(screen.getByLabelText("Pay frequency")).toHaveValue("monthly"));
+    fireEvent.change(screen.getByLabelText("Filing status"), {
+      target: { value: "married_filing_separately" },
+    });
+    expect(screen.getByText(/If your spouse itemizes/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Deduction method"), { target: { value: "itemized" } });
+    fireEvent.change(screen.getByLabelText("Annual federal taxable W-2 wages"), {
+      target: { value: "30000" },
+    });
+    fireEvent.change(screen.getByLabelText("Available pay before federal income tax (optional)"), {
+      target: { value: "923.50" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Optimize W-4" }));
+
+    expect(await screen.findByText(/excludes Additional Medicare Tax/)).toBeInTheDocument();
+    expect(apiClient.optimizeW4).toHaveBeenCalledWith(
+      expect.objectContaining({
+        use_standard_deduction: false,
+        itemized_deductions: "0.00",
+        available_pay_per_paycheck: "923.50",
+      }),
+    );
+  });
+
   it("switches to mid-year tab and submits optimization request", async () => {
     renderWithQueryClient();
 
@@ -170,6 +197,47 @@ describe("W4Page", () => {
     expect(payload?.as_of_date).toBeUndefined();
   });
 
+  it("refreshes automatic periods for the selected date and pay frequency", async () => {
+    const asOf = `${currentYear}-09-01`;
+    let resolveMonthly!: (response: typeof suggestionResponse) => void;
+    const monthly = new Promise<typeof suggestionResponse>((resolve) => {
+      resolveMonthly = resolve;
+    });
+    vi.mocked(apiClient.suggestMidyearPeriods).mockImplementation(async (request) => {
+      if (request.as_of_date === asOf && request.w2_pay_frequency === "monthly") return monthly;
+      return {
+        ...suggestionResponse,
+        remaining_pay_periods:
+          request.as_of_date === asOf && request.w2_pay_frequency === "weekly" ? 17 : 4,
+      };
+    });
+    renderWithQueryClient();
+    fireEvent.click(screen.getByRole("button", { name: "Mid-Year Optimizer" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Default W-2 pay frequency")).toHaveValue("monthly"),
+    );
+    fireEvent.change(screen.getByLabelText("As-of date (optional)"), { target: { value: asOf } });
+    await waitFor(() =>
+      expect(apiClient.suggestMidyearPeriods).toHaveBeenCalledWith(
+        expect.objectContaining({ as_of_date: asOf, w2_pay_frequency: "monthly" }),
+      ),
+    );
+    fireEvent.change(screen.getByLabelText("Default W-2 pay frequency"), {
+      target: { value: "weekly" },
+    });
+
+    const periods = screen.getByLabelText("Remaining W-2 pay periods");
+    await waitFor(() => expect(periods).toHaveValue(17));
+    await act(async () => resolveMonthly({ ...suggestionResponse, remaining_pay_periods: 4 }));
+    expect(periods).toHaveValue(17);
+    fireEvent.click(screen.getByRole("button", { name: "Optimize Mid-Year W-4" }));
+    await waitFor(() =>
+      expect(apiClient.optimizeMidyearW4).toHaveBeenCalledWith(
+        expect.objectContaining({ as_of_date: asOf, remaining_pay_periods: 17 }),
+      ),
+    );
+  });
+
   it("renders mid-year response details after successful optimization", async () => {
     renderWithQueryClient();
 
@@ -181,9 +249,60 @@ describe("W4Page", () => {
     expect(screen.getByText("W-2 Projection Summary")).toBeInTheDocument();
     expect(screen.getByText("Pension Projection Summary")).toBeInTheDocument();
     expect(screen.getByText("Non-taxable Projection Summary")).toBeInTheDocument();
-    expect(screen.getByText("Projected Tax Rollup")).toBeInTheDocument();
+    expect(screen.getByText("Projected Federal Income Tax")).toBeInTheDocument();
     expect(screen.getByText("Assumptions")).toBeInTheDocument();
     expect(screen.getByText("Used YTD average gross for remaining periods.")).toBeInTheDocument();
+  });
+
+  it("keeps each manual payment count while applying suggestions to untouched counts", async () => {
+    let resolveSuggestion!: (response: typeof suggestionResponse) => void;
+    const pending = new Promise<typeof suggestionResponse>((resolve) => {
+      resolveSuggestion = resolve;
+    });
+    vi.mocked(apiClient.suggestMidyearPeriods).mockImplementation(async (request) =>
+      request.as_of_date ? pending : suggestionResponse,
+    );
+    renderWithQueryClient();
+    fireEvent.click(screen.getByRole("button", { name: "Mid-Year Optimizer" }));
+    const wages = screen.getByLabelText("Remaining W-2 pay periods");
+    const pension = screen.getByLabelText("Remaining pension periods (monthly typical)");
+    const benefits = screen.getByLabelText("Remaining non-taxable periods (monthly typical)");
+    await waitFor(() => expect(benefits).toHaveValue(7));
+    fireEvent.change(screen.getByLabelText("As-of date (optional)"), {
+      target: { value: `${currentYear}-10-01` },
+    });
+    fireEvent.change(wages, { target: { value: "5" } });
+    fireEvent.change(pension, { target: { value: "3" } });
+    await act(async () =>
+      resolveSuggestion({
+        ...suggestionResponse,
+        remaining_pay_periods: 10,
+        remaining_pension_periods: 6,
+        remaining_non_taxable_periods: 2,
+      }),
+    );
+    await waitFor(() => expect(benefits).toHaveValue(2));
+    expect(wages).toHaveValue(5);
+    expect(pension).toHaveValue(3);
+
+    let resolveExplicit!: (response: typeof suggestionResponse) => void;
+    const explicit = new Promise<typeof suggestionResponse>((resolve) => {
+      resolveExplicit = resolve;
+    });
+    vi.mocked(apiClient.suggestMidyearPeriods).mockReturnValueOnce(explicit);
+    fireEvent.click(screen.getByRole("button", { name: "Auto-suggest" }));
+    fireEvent.change(benefits, { target: { value: "4" } });
+    await act(async () =>
+      resolveExplicit({
+        ...suggestionResponse,
+        remaining_pay_periods: 10,
+        remaining_pension_periods: 6,
+        remaining_non_taxable_periods: 2,
+      }),
+    );
+    await waitFor(() => expect(wages).toHaveValue(10));
+    expect(pension).toHaveValue(6);
+    expect(benefits).toHaveValue(4);
   });
 
   it("auto-suggests editable split remaining periods", async () => {
@@ -198,10 +317,10 @@ describe("W4Page", () => {
     fireEvent.change(screen.getByLabelText("As-of date (optional)"), {
       target: { value: "2026-05-10" },
     });
-    fireEvent.change(screen.getByLabelText("W-2 pay frequency"), {
+    fireEvent.change(screen.getByLabelText("Default W-2 pay frequency"), {
       target: { value: "semimonthly" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Auto-suggest" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Auto-suggest" }));
 
     await waitFor(() => {
       expect(screen.getByLabelText("Remaining W-2 pay periods")).toHaveValue(16);
@@ -210,6 +329,19 @@ describe("W4Page", () => {
         7,
       );
     });
+
+    fireEvent.change(screen.getByLabelText("Remaining W-2 pay periods"), {
+      target: { value: "17" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Optimize Mid-Year W-4" }));
+    await waitFor(() =>
+      expect(apiClient.optimizeMidyearW4).toHaveBeenCalledWith(
+        expect.objectContaining({
+          remaining_pay_periods: 17,
+          remaining_pay_periods_is_manual: true,
+        }),
+      ),
+    );
   });
 
   it("loads saved age, deduction, and frequency settings across W-4 tools", async () => {
@@ -225,7 +357,7 @@ describe("W4Page", () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText("Age 65+")).toBeChecked();
-      expect(screen.getByLabelText("Itemized deductions (0 = standard)")).toHaveValue(23000);
+      expect(screen.getByLabelText("Itemized deductions")).toHaveValue(23000);
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Mid-Year Optimizer" }));
@@ -233,7 +365,7 @@ describe("W4Page", () => {
       expect(screen.getByLabelText("Age 65+")).toBeChecked();
       expect(screen.getByLabelText("Use standard deduction")).not.toBeChecked();
       expect(screen.getByLabelText("Itemized deductions")).toHaveValue(23000);
-      expect(screen.getByLabelText("W-2 pay frequency")).toHaveValue("semimonthly");
+      expect(screen.getByLabelText("Default W-2 pay frequency")).toHaveValue("semimonthly");
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Per-Paycheck Calculator" }));

@@ -81,6 +81,14 @@ beforeEach(() => {
 });
 
 describe("DashboardPage", () => {
+  it("identifies which Form 8959 items the projected income tax balance excludes", async () => {
+    renderWithQueryClient();
+
+    expect(
+      await screen.findByText(/excludes Additional Medicare Tax and its withholding credit/),
+    ).toBeInTheDocument();
+  });
+
   it("renders YTD cashflow section", async () => {
     renderWithQueryClient();
     const cashflowCards = await screen.findAllByText(/Household Cashflow/);
@@ -91,7 +99,7 @@ describe("DashboardPage", () => {
 
   it("displays effective rate as a plain percentage (not multiplied by 100 again)", async () => {
     renderWithQueryClient();
-    await screen.findByText(/Projected amount due/);
+    await screen.findByText(/Projected federal income tax due/);
 
     // The backend returns effective_rate = "18.9" meaning 18.9%
     // It must render as "18.9% effective", NOT "1890.0% effective"
@@ -102,7 +110,7 @@ describe("DashboardPage", () => {
 
   it("displays marginal rate as a plain percentage (not multiplied by 100 again)", async () => {
     renderWithQueryClient();
-    await screen.findByText(/Projected amount due/);
+    await screen.findByText(/Projected federal income tax due/);
 
     const caption = await screen.findByText(/marginal rate/);
     // backend returns "22" meaning 22%, must render "22% marginal"
@@ -133,9 +141,9 @@ describe("DashboardPage", () => {
 });
 
 it.each([
-  ["1300", "Projected refund", "$1,300.00"],
-  ["-700", "Projected amount due", "$700.00"],
-  ["0", "Projected balance", "$0.00"],
+  ["1300", "Projected federal income tax refund", "$1,300.00"],
+  ["-700", "Projected federal income tax due", "$700.00"],
+  ["0", "Projected federal income tax balance", "$0.00"],
 ])("renders the backend balance %s", async (balance, label, amount) => {
   vi.mocked(apiClient.getDashboardProjection).mockResolvedValue({
     ...defaultDashboardProjection,
@@ -153,7 +161,9 @@ it("does not turn an incomplete response into a zero balance", async () => {
   vi.mocked(apiClient.getDashboardProjection).mockResolvedValue(incomplete);
   renderWithQueryClient();
   await screen.findByText("Projection unavailable");
-  expect(screen.queryByRole("heading", { name: "Projected balance" })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("heading", { name: "Projected federal income tax balance" }),
+  ).not.toBeInTheDocument();
 });
 
 it("shows loading and request failures without a financial balance", async () => {
@@ -167,7 +177,9 @@ it("shows a loading state while the projection is pending", async () => {
   vi.mocked(apiClient.getDashboardProjection).mockReturnValue(new Promise(() => {}));
   renderWithQueryClient();
   await screen.findByText("Calculating…");
-  expect(screen.queryByRole("heading", { name: "Projected balance" })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("heading", { name: "Projected federal income tax balance" }),
+  ).not.toBeInTheDocument();
 });
 
 it("prefers the current year over available future tax tables", async () => {
@@ -177,7 +189,24 @@ it("prefers the current year over available future tax tables", async () => {
     data_directory: "/data",
   });
   renderWithQueryClient();
-  await screen.findByText("Projected amount due");
+  await screen.findByText("Projected federal income tax due");
   expect(apiClient.getDashboardProjection).toHaveBeenCalledWith(currentYear);
   expect(apiClient.getDashboardProjection).not.toHaveBeenCalledWith(currentYear + 1);
+});
+
+it("discloses when the dashboard falls back to the latest supported prior year", async () => {
+  vi.mocked(apiClient.getAvailableYears).mockResolvedValue({
+    available_years: [currentYear - 1],
+    latest_year: currentYear - 1,
+    data_directory: "bundled",
+  });
+
+  renderWithQueryClient();
+
+  expect(
+    await screen.findByText(
+      new RegExp(`Tax data for ${currentYear} is unavailable.*${currentYear - 1}`),
+    ),
+  ).toBeInTheDocument();
+  expect(apiClient.getDashboardProjection).toHaveBeenCalledWith(currentYear - 1);
 });

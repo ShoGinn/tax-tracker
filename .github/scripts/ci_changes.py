@@ -11,13 +11,14 @@ from pathlib import Path
 from typing import Any
 
 PYTHON_INPUTS = ("pyproject.toml", "uv.lock", ".python-version")
+BROWSER_INPUTS = ("frontend/**", ".nvmrc", "src/taxtracker/data/**", "tests/data/pslmodels_snapshot.json")
 FILTERS = {
-    "frontend": ("frontend/**", ".nvmrc"),
-    "container": ("Dockerfile", ".dockerignore", "README.md", "pyproject.toml", "src/**", "frontend/**", ".nvmrc"),
-    "e2e": ("src/**", "frontend/**", ".nvmrc", *PYTHON_INPUTS),
+    "frontend": BROWSER_INPUTS,
+    "e2e": BROWSER_INPUTS,
     "test": ("src/**", "tests/**", "scripts/**", *PYTHON_INPUTS),
     "typecheck": ("src/**", *PYTHON_INPUTS),
     "security": ("pyproject.toml", "uv.lock"),
+    "frontend_security": ("frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/pnpm-workspace.yaml"),
     "psl": (
         "src/taxtracker/data/**",
         "src/taxtracker/core/**",
@@ -52,6 +53,8 @@ def select_jobs(paths: list[str]) -> dict[str, bool]:
     """Combine relevant jobs; unknown inputs conservatively enable the full suite."""
     selected = dict.fromkeys(FILTERS, False)
     for path in paths:
+        if path in (".github/workflows/ci.yml", ".github/scripts/ci_changes.py"):
+            return dict.fromkeys(FILTERS, True)
         matched = False
         for job, patterns in FILTERS.items():
             if any(fnmatchcase(path, pattern) for pattern in patterns):

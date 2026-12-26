@@ -90,7 +90,7 @@ const ImportPanel = ({ config }: { config: (typeof IMPORT_TYPES)[number] }) => {
       <p className="helper-text">
         Upload a CSV file to import {config.label} into this browser. Dates may use YYYY-MM-DD or
         MM/DD/YYYY, and currency may include dollar signs and commas. Duplicate records are reported
-        and skipped.
+        and skipped. Unrecognized column names must be corrected before importing.
       </p>
       <p className="helper-text">
         <strong>Required columns:</strong> <code>{config.requiredColumns}</code>

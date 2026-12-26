@@ -19,11 +19,11 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       frontend: ${{ steps.filter.outputs.frontend }}
-      container: ${{ steps.filter.outputs.container }}
       e2e: ${{ steps.filter.outputs.e2e }}
       test: ${{ steps.filter.outputs.test }}
       typecheck: ${{ steps.filter.outputs.typecheck }}
       security: ${{ steps.filter.outputs.security }}
+      frontend_security: ${{ steps.filter.outputs.frontend_security }}
       psl: ${{ steps.filter.outputs.psl }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -52,32 +52,7 @@ jobs:
       - name: Install frontend dependencies
         run: cd frontend && pnpm install --frozen-lockfile
       - name: Frontend quality gate
-        run: cd frontend && pnpm lint && pnpm typecheck && pnpm test && pnpm build
-
-  container-check:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    needs: changes
-    if: ${{ needs.changes.outputs.container == 'true' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Build production container
-        run: docker build --tag tax-tracker:ci .
-      - name: Smoke test production container
-        run: |
-          container_id="$(docker run --detach --publish 127.0.0.1:8000:8000 --env PORT=8000 tax-tracker:ci)"
-          cleanup() {
-            docker rm --force "$container_id" >/dev/null 2>&1 || true
-          }
-          trap cleanup EXIT
-          for attempt in {1..30}; do
-            if curl --fail --silent http://127.0.0.1:8000/health; then
-              exit 0
-            fi
-            sleep 1
-          done
-          docker logs "$container_id" || true
-          exit 1
+        run: cd frontend && pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 
   e2e:
     runs-on: ubuntu-24.04
@@ -94,15 +69,6 @@ jobs:
           node-version: '26'
           cache: 'pnpm'
           cache-dependency-path: frontend/pnpm-lock.yaml
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-          cache-suffix: e2e
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: '3.14'
-      - name: Install backend dependencies
-        run: uv sync --locked --no-dev
       - name: Install frontend dependencies
         run: cd frontend && pnpm install --frozen-lockfile
       - name: Install browser for end-to-end tests
@@ -150,7 +116,6 @@ jobs:
           --override-ini='addopts=--cov=taxtracker.services.tax_calculator
           --cov=taxtracker.services.projections
           --cov=taxtracker.services.w4_calculator
-          --cov=taxtracker.services.w4_withholding
           --cov=taxtracker.services.record_tax_calculator
           --cov-report=term-missing --cov-fail-under=90 -q'
 
@@ -186,6 +151,22 @@ jobs:
         with:
           name: uv-secure-report
           path: uv-secure-report.txt
+
+  frontend-security:
+    runs-on: ubuntu-24.04
+    needs: changes
+    if: ${{ needs.changes.outputs.frontend_security == 'true' || github.event_name == 'push' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Audit the current frontend dependency tree
+        working-directory: frontend
+        run: pnpm audit --audit-level high
 
   pslmodels-cross-check:
     runs-on: ubuntu-24.04
@@ -232,7 +213,7 @@ jobs:
   ci-success:
     name: CI required checks
     runs-on: ubuntu-24.04
-    needs: [changes, frontend-check, container-check, e2e, lint, test, typecheck, security, pslmodels-cross-check]
+    needs: [changes, frontend-check, e2e, lint, test, typecheck, security, frontend-security, pslmodels-cross-check]
     if: always()
     steps:
       - name: Require successful selected jobs

@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { apiClient } from "../lib/api/client";
 import type { AppConfigUpdate, FilingStatus, W2PayFrequency } from "../lib/api/types";
 import { FILING_STATUSES } from "../lib/constants";
-import { browserStore, type BrowserBackup } from "../lib/storage/browserStore";
+import { browserStore } from "../lib/storage/browserStore";
+
+type StagedBackup = ReturnType<typeof browserStore.prepareBackup> & { name: string };
 
 export const SettingsPage = () => {
   const queryClient = useQueryClient();
@@ -17,6 +19,11 @@ export const SettingsPage = () => {
   const [draft, setDraft] = useState<AppConfigUpdate | null>(null);
   const [saved, setSaved] = useState(false);
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
+
+  const fileInput = useRef<HTMLInputElement>(null);
+  const backupPhase = useRef<"idle" | "reading" | "ready" | "restoring">("idle");
+  const [stagedBackup, setStagedBackup] = useState<StagedBackup | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
 
   const config = configQuery.data;
   const current: AppConfigUpdate = draft ?? {
@@ -32,7 +39,6 @@ export const SettingsPage = () => {
     mutationFn: (data: AppConfigUpdate) => apiClient.updateConfig(data),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["app-config"] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard-prediction"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard-projection"] });
       setDraft(null);
       setSaved(true);
@@ -53,15 +59,45 @@ export const SettingsPage = () => {
     setBackupStatus("Backup downloaded.");
   };
 
-  const importBackup = async (file: File) => {
+  const stageBackup = async (file: File) => {
+    if (backupPhase.current !== "idle") return;
+    backupPhase.current = "reading";
+    setBackupBusy(true);
+    setBackupStatus(null);
     try {
-      await browserStore.importBackup(JSON.parse(await file.text()) as BrowserBackup);
+      const backup = browserStore.prepareBackup(JSON.parse(await file.text()) as unknown);
+      setStagedBackup({ ...backup, name: file.name });
+      backupPhase.current = "ready";
+    } catch (error) {
+      backupPhase.current = "idle";
+      setBackupStatus(error instanceof Error ? error.message : "Could not read this backup.");
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const restoreBackup = async () => {
+    if (!stagedBackup || backupPhase.current !== "ready" || mutation.isPending) return;
+    backupPhase.current = "restoring";
+    setBackupBusy(true);
+    try {
+      await stagedBackup.restore();
       await queryClient.invalidateQueries();
       setDraft(null);
       setBackupStatus("Backup restored in this browser.");
     } catch (error) {
       setBackupStatus(error instanceof Error ? error.message : "Backup restore failed.");
+    } finally {
+      setStagedBackup(null);
+      setBackupBusy(false);
+      backupPhase.current = "idle";
     }
+  };
+
+  const cancelRestore = () => {
+    if (backupPhase.current !== "ready") return;
+    setStagedBackup(null);
+    backupPhase.current = "idle";
   };
 
   if (configQuery.isLoading) return <p className="status-message">Loading settings…</p>;
@@ -238,7 +274,7 @@ export const SettingsPage = () => {
               type="button"
               className="btn-primary"
               onClick={() => mutation.mutate(current)}
-              disabled={mutation.isPending}
+              disabled={mutation.isPending || backupBusy}
             >
               {mutation.isPending ? "Saving…" : saved ? "Saved ✓" : "Save Settings"}
             </button>
@@ -253,28 +289,77 @@ export const SettingsPage = () => {
               data or moving to another browser profile.
             </p>
           </div>
+          {stagedBackup && (
+            <div aria-live="polite">
+              <p>
+                <strong>{stagedBackup.name}</strong> from{" "}
+                {new Date(stagedBackup.exportedAt).toLocaleDateString()}
+              </p>
+              <p className="settings-hint">
+                Employers: {stagedBackup.employers} · Paychecks: {stagedBackup.paychecks} ·
+                Pensions: {stagedBackup.pensions} · Non-taxable income entries:{" "}
+                {stagedBackup.nonTaxable}
+              </p>
+              <p id="backup-replace-warning">
+                Replacing local data deletes the records and settings currently in this browser.
+              </p>
+            </div>
+          )}
           <div className="settings-footer">
             {backupStatus && (
               <p className="status-message" role="status">
                 {backupStatus}
               </p>
             )}
-            <button type="button" className="btn-primary" onClick={() => void exportBackup()}>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => void exportBackup()}
+              disabled={backupBusy}
+            >
               Export Backup
             </button>
-            <label className="btn-secondary">
-              Restore Backup
-              <input
-                type="file"
-                accept="application/json,.json"
-                hidden
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) void importBackup(file);
-                  event.target.value = "";
-                }}
-              />
-            </label>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={backupBusy || stagedBackup !== null}
+              onClick={() => fileInput.current?.click()}
+            >
+              Choose Backup
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              disabled={backupBusy || stagedBackup !== null}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void stageBackup(file);
+                event.target.value = "";
+              }}
+            />
+            {stagedBackup && (
+              <>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={backupBusy}
+                  onClick={cancelRestore}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  aria-describedby="backup-replace-warning"
+                  disabled={backupBusy || mutation.isPending}
+                  onClick={() => void restoreBackup()}
+                >
+                  {backupBusy ? "Restoring…" : "Replace Local Data"}
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>

@@ -12,7 +12,7 @@ import { FILING_STATUSES } from "../lib/constants";
 import { useAppConfig } from "../lib/hooks";
 import { formatCurrency, isFiniteAmount, parseDecimalString } from "../lib/money";
 
-const currentYear = new Date().getFullYear();
+import { selectedTaxYear, taxYears } from "../lib/taxYears";
 
 // ---------------------------------------------------------------------------
 // Shared result display
@@ -39,6 +39,7 @@ const TaxResultCard = ({
     result.effective_tax_rate,
     result.marginal_tax_rate,
     result.fica_taxes?.total_fica,
+    result.fica_taxes?.additional_medicare_tax,
   ].every(isFiniteAmount);
   const validBrackets =
     Array.isArray(result.breakdown_by_bracket) &&
@@ -52,6 +53,9 @@ const TaxResultCard = ({
   }
 
   const totalFica = parseDecimalString(result.fica_taxes.total_fica);
+  const additionalMedicare = parseDecimalString(result.fica_taxes.additional_medicare_tax);
+  const totalPretaxDeductions =
+    parseDecimalString(result.gross_income) - parseDecimalString(result.adjusted_gross_income);
 
   return (
     <div className="card result-card">
@@ -62,13 +66,11 @@ const TaxResultCard = ({
           <span>{incomeLabel}</span>
           <strong>{formatCurrency(parseDecimalString(result.gross_income))}</strong>
         </div>
-        {parseDecimalString(result.retirement_pretax_deductions) > 0 && (
+        {totalPretaxDeductions > 0 && (
           <>
             <div className="result-row">
               <span>Pre-tax deductions</span>
-              <strong>
-                −{formatCurrency(parseDecimalString(result.retirement_pretax_deductions))}
-              </strong>
+              <strong>−{formatCurrency(totalPretaxDeductions)}</strong>
             </div>
             <div className="result-row">
               <span>Adjusted gross income</span>
@@ -85,7 +87,7 @@ const TaxResultCard = ({
           <strong>{formatCurrency(parseDecimalString(result.taxable_income))}</strong>
         </div>
         <div className="result-row">
-          <span>Federal tax (before credits)</span>
+          <span>Federal income tax (before credits)</span>
           <strong>{formatCurrency(parseDecimalString(result.federal_tax_owed))}</strong>
         </div>
         {parseDecimalString(result.child_tax_credits) > 0 && (
@@ -95,13 +97,19 @@ const TaxResultCard = ({
           </div>
         )}
         <div className="result-row result-divider">
-          <span>Federal tax liability</span>
+          <span>Federal income tax liability</span>
           <strong>{formatCurrency(parseDecimalString(result.total_tax_liability))}</strong>
         </div>
         <div className="result-row">
-          <span>FICA taxes</span>
+          <span>Estimated payroll taxes</span>
           <strong>{formatCurrency(totalFica)}</strong>
         </div>
+        {additionalMedicare > 0 && (
+          <div className="result-row">
+            <span>Additional Medicare Tax included in payroll estimate</span>
+            <strong>{formatCurrency(additionalMedicare)}</strong>
+          </div>
+        )}
         <div className="result-row result-highlight">
           <span>Effective federal income tax rate</span>
           <strong>{parseDecimalString(result.effective_tax_rate).toFixed(2)}%</strong>
@@ -193,8 +201,8 @@ const ReconciliationCard = ({ result }: { result: TaxReconciliationResponse }) =
           )}
         </p>
         <p>
-          This reconciliation uses recorded income and withholding only; it is not a full-year
-          forecast. Payroll taxes are shown separately from the federal refund estimate.
+          This reconciliation uses income and withholding recorded through today, or through
+          December 31 for earlier years.
         </p>
       </div>
       <TaxResultCard result={result} incomeLabel="Income after pre-tax deductions" />
@@ -206,7 +214,7 @@ const ReconciliationCard = ({ result }: { result: TaxReconciliationResponse }) =
 
         <div className="result-grid">
           <div className="result-row">
-            <span>Total federal withheld</span>
+            <span>Federal income tax withheld</span>
             <strong>{formatCurrency(parseDecimalString(result.total_federal_withheld))}</strong>
           </div>
           <div className="result-row">
@@ -226,14 +234,18 @@ const ReconciliationCard = ({ result }: { result: TaxReconciliationResponse }) =
           >
             <span>
               {isRefund
-                ? "Estimated federal refund"
+                ? "Estimated federal income tax refund"
                 : isOwed
-                  ? "Federal amount owed"
-                  : "Break even"}
+                  ? "Estimated federal income tax due"
+                  : "Federal income tax balance"}
             </span>
-            <strong>{isRefund || isOwed ? formatCurrency(refundAmt) : "—"}</strong>
+            <strong>{formatCurrency(refundAmt)}</strong>
           </div>
         </div>
+        <p className="helper-text">
+          This balance excludes Additional Medicare Tax and its withholding credit (
+          <a href="https://www.irs.gov/instructions/i8959">IRS Form 8959</a>).
+        </p>
       </div>
     </>
   );
@@ -249,6 +261,7 @@ const DirectCalcTab = () => {
 
   const [fields, setFields] = useState<TaxCalculationRequest>({
     w2_gross_income: "",
+    w2_pretax_deductions: "",
     pension_gross_income: "0",
     filing_status: config.filing_status,
     age_65_plus: config.age_65_plus,
@@ -257,7 +270,7 @@ const DirectCalcTab = () => {
     itemized_deduction_amount: config.itemized_deduction_amount,
     retirement_pretax_deductions: "0",
     non_taxable_income: "0",
-    tax_year: currentYear,
+    tax_year: selectedTaxYear,
   });
 
   // Sync profile fields from DB config once it loads (no-op if already cached at mount)
@@ -310,7 +323,7 @@ const DirectCalcTab = () => {
               value={fields.tax_year}
               onChange={(e) => set("tax_year", Number(e.target.value))}
             >
-              {Array.from({ length: 4 }, (_, i) => currentYear - i + 1).map((y) => (
+              {taxYears.map((y) => (
                 <option key={y} value={y}>
                   {y}
                 </option>
@@ -347,6 +360,19 @@ const DirectCalcTab = () => {
           </label>
 
           <label className="form-label">
+            W-2 pre-tax deductions
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              className="form-input"
+              value={fields.w2_pretax_deductions}
+              onChange={(e) => set("w2_pretax_deductions", e.target.value)}
+              placeholder="0.00"
+            />
+          </label>
+
+          <label className="form-label">
             Pension / 1099-R gross
             <input
               type="number"
@@ -360,7 +386,7 @@ const DirectCalcTab = () => {
           </label>
 
           <label className="form-label">
-            Retirement pre-tax deductions
+            Pension pre-tax deductions
             <input
               type="number"
               step="0.01"
@@ -469,7 +495,7 @@ const FromDbTab = () => {
     queryFn: apiClient.getAvailableYears,
   });
 
-  const [year, setYear] = useState(currentYear);
+  const [year, setYear] = useState(selectedTaxYear);
   const [filingStatus, setFilingStatus] = useState<FilingStatus>(config.filing_status);
   const [numChildren, setNumChildren] = useState(config.num_children);
   const [age65Plus, setAge65Plus] = useState(config.age_65_plus);
@@ -505,7 +531,7 @@ const FromDbTab = () => {
       }),
   });
 
-  const availableYears = yearsData?.available_years ?? [currentYear];
+  const availableYears = yearsData?.available_years ?? [selectedTaxYear];
 
   return (
     <div className="tab-panel">
@@ -521,8 +547,8 @@ const FromDbTab = () => {
         }}
       >
         <p className="helper-text">
-          Aggregates all paychecks, 1099-R, and non-taxable income stored in this browser for the
-          selected year and compares calculated tax liability against actual withholding.
+          Uses paychecks, 1099-R, and non-taxable income already received in the selected year.
+          Compares estimated federal income tax with recorded federal income tax withholding.
         </p>
 
         <div className="form-grid">

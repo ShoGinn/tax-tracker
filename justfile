@@ -17,13 +17,9 @@ hooks:
 update-lock:
     uv lock --upgrade
 
-# Run API with project defaults from settings.
-run:
-    uv run taxtracker
-
 # Frontend workflows (pnpm + Oxc).
 frontend-install:
-    cd frontend && pnpm install
+    cd frontend && pnpm install --frozen-lockfile
 
 frontend-dev:
     cd frontend && pnpm dev
@@ -50,11 +46,7 @@ frontend-format:
     cd frontend && pnpm format:fix
 
 frontend-check:
-    cd frontend && pnpm lint && pnpm typecheck && pnpm test && pnpm build
-
-# Run API with explicit host/port overrides.
-run-host host="127.0.0.1" port="8000":
-    uv run uvicorn taxtracker.cli.app:app --reload --host {{host}} --port {{port}}
+    cd frontend && pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 
 # Run full test suite (coverage threshold enforced by pytest config).
 test:
@@ -68,7 +60,7 @@ test-integration:
 
 # Enforce a separate high bar for calculation and data services.
 test-services:
-    uv run pytest --override-ini='addopts=--cov=taxtracker.services.tax_calculator --cov=taxtracker.services.projections --cov=taxtracker.services.w4_calculator --cov=taxtracker.services.w4_withholding --cov=taxtracker.services.record_tax_calculator --cov-report=term-missing --cov-fail-under=90 -q'
+    uv run pytest --override-ini='addopts=--cov=taxtracker.services.tax_calculator --cov=taxtracker.services.projections --cov=taxtracker.services.w4_calculator --cov=taxtracker.services.record_tax_calculator --cov-report=term-missing --cov-fail-under=90 -q'
 
 test-fast:
     uv run pytest -m "not slow"
@@ -121,5 +113,6 @@ ci: lint typecheck test frontend-check
 clean:
     rm -rf .pytest_cache .ruff_cache .mypy_cache htmlcov .coverage
 
-# Full App Run that includes frontend build with api static hosting
-app: frontend-build run
+# Serve the production browser build using Cloudflare's local runtime.
+app: frontend-build
+    cd frontend && pnpm preview

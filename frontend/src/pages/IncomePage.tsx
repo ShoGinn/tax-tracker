@@ -4,10 +4,13 @@ import { useState } from "react";
 import { apiClient } from "../lib/api/client";
 import type {
   EmployerCreate,
+  EmployerResponse,
+  EmployerUpdate,
   NonTaxableIncomeCreate,
   PaycheckCreate,
   PaycheckResponse,
   Retirement1099RCreate,
+  W2PayFrequency,
 } from "../lib/api/types";
 import { formatCurrency, parseDecimalString } from "../lib/money";
 
@@ -128,6 +131,102 @@ const EmployerQuickCreate = ({ onCreated }: { onCreated: (id: number) => void })
   );
 };
 
+const EmployerScheduleForm = ({ employer }: { employer: EmployerResponse }) => {
+  const queryClient = useQueryClient();
+  const [editedStartDate, setEditedStartDate] = useState<string | null>(null);
+  const mutation = useMutation({
+    mutationFn: (schedule: EmployerUpdate) => apiClient.updateEmployer(employer.id, schedule),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["employers"] }),
+        queryClient.invalidateQueries({ queryKey: ["paychecks"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-projection"] }),
+      ]);
+      setEditedStartDate(null);
+    },
+  });
+
+  return (
+    <form
+      className="inline-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const startDate = editedStartDate ?? employer.start_date;
+        const endDate = data.get("end_date");
+        const frequency = data.get("pay_frequency") as W2PayFrequency | "";
+        mutation.mutate({
+          ...(startDate !== employer.start_date || data.has("confirm_start_date")
+            ? { start_date: startDate }
+            : {}),
+          end_date: typeof endDate === "string" && endDate ? endDate : null,
+          pay_frequency: frequency || null,
+        });
+      }}
+    >
+      <label className="form-label">
+        {employer.name} start date
+        <input
+          className="form-input"
+          name="start_date"
+          type="date"
+          value={editedStartDate ?? employer.start_date}
+          required
+          disabled={mutation.isPending}
+          onChange={(event) => {
+            setEditedStartDate(event.currentTarget.value);
+            mutation.reset();
+          }}
+        />
+      </label>
+      {employer.start_date_inferred && (
+        <label className="form-label">
+          <span>
+            <input type="checkbox" name="confirm_start_date" disabled={mutation.isPending} /> Keep
+            this start date when importing older paychecks
+          </span>
+        </label>
+      )}
+      <label className="form-label">
+        {employer.name} end date
+        <input
+          className="form-input"
+          name="end_date"
+          type="date"
+          defaultValue={employer.end_date ?? ""}
+          disabled={mutation.isPending}
+          onChange={() => mutation.reset()}
+        />
+      </label>
+      <label className="form-label">
+        {employer.name} pay frequency
+        <select
+          className="form-input"
+          name="pay_frequency"
+          defaultValue={employer.pay_frequency ?? ""}
+          disabled={mutation.isPending}
+          onChange={() => mutation.reset()}
+        >
+          <option value="">Use default frequency</option>
+          <option value="weekly">Weekly</option>
+          <option value="biweekly">Biweekly</option>
+          <option value="semimonthly">Semimonthly</option>
+          <option value="monthly">Monthly</option>
+        </select>
+      </label>
+      <button type="submit" className="btn-primary" disabled={mutation.isPending}>
+        {mutation.isPending ? "Saving…" : "Save schedule"}
+      </button>
+      {mutation.isSuccess && <span role="status">Schedule saved.</span>}
+      {mutation.isError && (
+        <span role="alert" className="form-error">
+          {mutation.error.message}
+        </span>
+      )}
+    </form>
+  );
+};
+
 // ---------------------------------------------------------------------------
 // Paychecks tab
 // ---------------------------------------------------------------------------
@@ -136,6 +235,7 @@ const PaychecksTab = ({ year }: { year: number }) => {
   const queryClient = useQueryClient();
   const [showForm, setShowForm] = useState(false);
   const [showEmployerForm, setShowEmployerForm] = useState(false);
+  const [showSchedules, setShowSchedules] = useState(false);
 
   const { data: employers = [] } = useQuery({
     queryKey: ["employers"],
@@ -191,6 +291,16 @@ const PaychecksTab = ({ year }: { year: number }) => {
       <div className="panel-header">
         <h2 className="panel-title">W-2 Paychecks</h2>
         <div className="panel-actions">
+          {employers.length > 0 && (
+            <button
+              type="button"
+              className="btn-ghost"
+              aria-expanded={showSchedules}
+              onClick={() => setShowSchedules((shown) => !shown)}
+            >
+              Edit employer schedules
+            </button>
+          )}
           <button
             type="button"
             className="btn-ghost"
@@ -203,6 +313,16 @@ const PaychecksTab = ({ year }: { year: number }) => {
           </button>
         </div>
       </div>
+
+      {showSchedules && (
+        <div className="card mb-4">
+          <h3 className="card-title">Employer schedules</h3>
+          <p className="helper-text">Leave an end date blank for an active employer.</p>
+          {employers.map((employer) => (
+            <EmployerScheduleForm employer={employer} key={employer.id} />
+          ))}
+        </div>
+      )}
 
       {showEmployerForm && (
         <div className="card mb-4">
@@ -371,13 +491,16 @@ const PaycheckForm = ({
 
   const set = (key: keyof PaycheckCreate, val: string | number) =>
     setFields((prev) => ({ ...prev, [key]: val }));
+  const employerId = employers.some(({ id }) => id === fields.employer_id)
+    ? fields.employer_id
+    : employers[0]?.id;
 
   return (
     <form
       className="card income-form mb-4"
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit(fields);
+        if (employerId !== undefined) onSubmit({ ...fields, employer_id: employerId });
       }}
     >
       <h3 className="card-title">New Paycheck</h3>
@@ -391,7 +514,7 @@ const PaycheckForm = ({
               Employer
               <select
                 className="form-input"
-                value={fields.employer_id}
+                value={employerId}
                 onChange={(e) => set("employer_id", Number(e.target.value))}
                 required
               >
