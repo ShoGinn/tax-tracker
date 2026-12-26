@@ -160,7 +160,7 @@ https://www.irs.gov/pub/irs-drop/rp-25-32.pdf
 2. **Cross-reference**: Key values checked against PSLmodels Tax-Calculator `policy_current_law.json`
 3. **Secondary**: Tax Foundation and Fidelity for independent bracket verification
 4. **Automated**: `tests/unit/test_irs_data_validation.py` asserts every value in data files
-5. **Calculation**: `tests/unit/test_irs_calculation_verification.py` verifies end-to-end computations
+5. **Calculation**: `frontend/src/lib/calculations/tax.test.ts` verifies browser tax calculations against independently derived examples
 
 ## Test Data Provenance Standard
 

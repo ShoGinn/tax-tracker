@@ -1,9 +1,9 @@
 import Decimal from "decimal.js";
 
-import fica2025 from "../../../../src/taxtracker/data/fica_limits_2025.json";
-import fica2026 from "../../../../src/taxtracker/data/fica_limits_2026.json";
-import tax2025 from "../../../../src/taxtracker/data/tax_brackets_2025.json";
-import tax2026 from "../../../../src/taxtracker/data/tax_brackets_2026.json";
+import fica2025 from "../../../../tax-data/fica_limits_2025.json";
+import fica2026 from "../../../../tax-data/fica_limits_2026.json";
+import tax2025 from "../../../../tax-data/tax_brackets_2025.json";
+import tax2026 from "../../../../tax-data/tax_brackets_2026.json";
 import type {
   AvailableYearsResponse,
   BracketBreakdown,

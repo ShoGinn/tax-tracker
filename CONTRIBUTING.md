@@ -28,7 +28,7 @@ Run the browser app locally:
 just frontend-dev
 ```
 
-Run `just app` to test the built site with Wrangler. Use Python for the standalone reference calculations and tax-data checks.
+Run `just app` to test the built site with Wrangler. Use Python for the tax-data checks.
 
 ## Making Changes
 
@@ -41,9 +41,8 @@ Run `just app` to test the built site with Wrangler. Use Python for the standalo
 Useful commands:
 
 ```bash
-just test-unit
-just test-integration
-just test-services
+just test
+just test-psl
 just frontend-test
 just frontend-test-e2e
 just check

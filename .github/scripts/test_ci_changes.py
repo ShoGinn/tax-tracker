@@ -34,15 +34,15 @@ class TestCIChanges(unittest.TestCase):
                 self.assertFalse(jobs["test"])
                 self.assertFalse(jobs["security"])
 
-    def test_reference_api_changes_skip_browser(self) -> None:
-        jobs = select_jobs(["src/taxtracker/api/taxes.py"])
+    def test_data_tooling_changes_run_python_checks_without_browser(self) -> None:
+        jobs = select_jobs(["scripts/tax_data.py"])
         self.assertTrue(jobs["test"])
         self.assertTrue(jobs["typecheck"])
+        self.assertTrue(jobs["psl"])
         self.assertFalse(jobs["e2e"])
         self.assertFalse(jobs["frontend"])
-        self.assertFalse(jobs["psl"])
 
-    def test_python_dependencies_cover_reference_checks(self) -> None:
+    def test_python_dependencies_cover_data_checks(self) -> None:
         jobs = select_jobs(["uv.lock"])
         self.assertTrue(jobs["security"])
         self.assertTrue(jobs["test"])
@@ -51,16 +51,16 @@ class TestCIChanges(unittest.TestCase):
         self.assertTrue(jobs["psl"])
         self.assertFalse(jobs["frontend"])
 
-    def test_backend_tests_skip_browser(self) -> None:
-        jobs = select_jobs(["tests/unit/test_tax_calculator.py"])
+    def test_irs_data_assertions_skip_browser(self) -> None:
+        jobs = select_jobs(["tests/unit/test_irs_data_validation.py"])
         self.assertTrue(jobs["test"])
         self.assertFalse(jobs["e2e"])
         self.assertFalse(jobs["typecheck"])
 
     def test_tax_data_and_loader_trigger_psl(self) -> None:
         for path in [
-            "src/taxtracker/data/2026.json",
-            "src/taxtracker/services/data_loader.py",
+            "tax-data/fica_limits_2026.json",
+            "scripts/tax_data.py",
             "scripts/fetch_pslmodels_data.py",
             "tests/data/pslmodels_snapshot.json",
         ]:
@@ -68,12 +68,13 @@ class TestCIChanges(unittest.TestCase):
                 self.assertTrue(select_jobs([path])["psl"])
 
     def test_shared_tax_inputs_cover_browser(self) -> None:
-        for path in ["src/taxtracker/data/tax_brackets_2026.json", "tests/data/pslmodels_snapshot.json"]:
+        for path in ["tax-data/tax_brackets_2026.json", "tests/data/pslmodels_snapshot.json"]:
             with self.subTest(path=path):
                 jobs = select_jobs([path])
                 self.assertTrue(jobs["frontend"])
                 self.assertTrue(jobs["e2e"])
                 self.assertTrue(jobs["psl"])
+                self.assertTrue(jobs["test"])
 
     def test_frontend_dependency_changes_request_audit(self) -> None:
         for path in ["frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/pnpm-workspace.yaml"]:
@@ -85,7 +86,7 @@ class TestCIChanges(unittest.TestCase):
         self.assertTrue(all(select_jobs(["new-runtime-config.json"]).values()))
 
     def test_mixed_changes_combine_jobs(self) -> None:
-        jobs = select_jobs(["frontend/src/app.tsx", "tests/unit/test_tax_calculator.py"])
+        jobs = select_jobs(["frontend/src/app.tsx", "tests/unit/test_irs_data_validation.py"])
         self.assertTrue(jobs["frontend"])
         self.assertTrue(jobs["test"])
         self.assertTrue(jobs["e2e"])

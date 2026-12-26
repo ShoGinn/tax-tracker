@@ -110,14 +110,6 @@ jobs:
           enable-cache: true
           cache-suffix: ${{ github.job }}
       - run: uv run pytest
-      - name: Enforce service-layer coverage
-        run: >-
-          uv run pytest
-          --override-ini='addopts=--cov=taxtracker.services.tax_calculator
-          --cov=taxtracker.services.projections
-          --cov=taxtracker.services.w4_calculator
-          --cov=taxtracker.services.record_tax_calculator
-          --cov-report=term-missing --cov-fail-under=90 -q'
 
   typecheck:
     runs-on: ubuntu-24.04

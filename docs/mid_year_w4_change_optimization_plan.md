@@ -145,7 +145,7 @@ Service additions in services/w4_calculator.py:
 
 ## Integration Points
 
-The browser app implements the live mid-year workflow. Its tax and withholding paths live under `frontend/src/lib/calculations/`; `frontend/src/pages/W4Page.tsx` collects inputs and displays recommendations. The calculation tests and `frontend/e2e/tax-workflow.spec.ts` exercise the browser implementation. The Python W-4 planner remains a standalone reference.
+The browser app implements the live mid-year workflow. Its tax and withholding paths live under `frontend/src/lib/calculations/`; `frontend/src/pages/W4Page.tsx` collects inputs and displays recommendations. The calculation tests and `frontend/e2e/tax-workflow.spec.ts` exercise the browser implementation.
 
 ## Validation Rules
 

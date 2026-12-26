@@ -38,7 +38,7 @@ just app
 
 `just app` serves the built SPA through Wrangler's local Cloudflare runtime. Playwright also uses this runtime, including the SPA fallback and static headers. For an authorized Cloudflare release, use `pnpm --dir frontend run deploy` after checking the expected account and the `workers.dev` address. The command audits frontend dependencies before building and deploying. The configuration is in [frontend/wrangler.jsonc](frontend/wrangler.jsonc).
 
-Python provides tax-data verification and calculation references. Install the reference tooling with `uv sync --locked --dev` and run `just test` when working on shared tax data or reference code. The Cloudflare deployment consists of `frontend/dist`.
+The browser build reads the shared tables in `tax-data/`. Install the Python verification tools with `uv sync --locked --dev` and run `just test` to compare the tables with IRS, SSA, and PSLmodels values. The Cloudflare deployment consists of `frontend/dist`.
 
 ## Calculation scope
 

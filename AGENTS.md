@@ -10,7 +10,7 @@ Use synthetic data in tests, code, logs, issues, and documentation. Keep financi
 
 ## Toolchain and bootstrap
 
-- Python 3.14 (`.python-version`), managed with `uv` for the Pydantic reference calculations and tax-data tools.
+- Python 3.14 (`.python-version`), managed with `uv` for tax-data validation, source checks, and repository tooling.
 - Node.js 26 (`.nvmrc`) and pnpm 11; React 19, TypeScript, and Vite.
 - Backend quality tools: Ruff, `ty`, pytest, and pre-commit.
 - Frontend quality tools: Oxc (`oxlint`/`oxfmt`), TypeScript, Vitest, React Testing Library, and Playwright.
@@ -30,15 +30,15 @@ Do not upgrade dependencies or regenerate `uv.lock` or `frontend/pnpm-lock.yaml`
 - `frontend/src/lib/calculations/` owns pure calculation rules, bundled tax data, and period calculations. Supply the tax year and any date that affects projections. Keep money precise through intermediate calculations and round at documented boundaries.
 - `frontend/src/lib/storage/` owns the Dexie schema, validation, CSV import, and backup transactions. Invalid restores must leave existing records intact.
 - `frontend/src/lib/api/client.ts` joins local storage and calculation results for the React pages. Financial inputs must stay in the browser. The static hosting configuration lives in `frontend/wrangler.jsonc`.
-- `src/taxtracker/data/` holds the shared IRS and SSA bracket and payroll data. The legacy Python code and tests are retained as data and calculation references. Verify tax changes with independent expected values rather than treating legacy output as authoritative.
+- `tax-data/` holds the IRS and SSA bracket and payroll tables consumed by the browser and the independent data tests. Verify calculation changes against independent published values in the browser calculation suite.
 
 ## Run and validate
 
-Start the browser app with `just frontend-dev`. Use `just app` for the built SPA in the Cloudflare local runtime. Python commands in the Justfile support reference and data verification.
+Start the browser app with `just frontend-dev`. Use `just app` for the built SPA in the Cloudflare local runtime. Python commands in the Justfile support tax-data verification.
 
 - `just frontend-check` runs formatting verification, lint, types, Vitest, and the frontend build.
 - Install test Chromium with `pnpm --dir frontend exec playwright install chromium`, then run `just frontend-test-e2e` against the built app. Verify normal workflows, direct navigation, and no financial requests.
-- `just check` and `just ci` also run Python reference checks. Run `just test-services` when changing Python calculation code. Run pre-commit for configuration, workflow, or documentation changes.
+- `just check` and `just ci` also run the independent tax-data checks. Run pre-commit for configuration, workflow, or documentation changes.
 - Changes to shared tax data run the browser gate and the independent source gate. Every shipped year must be covered by the expected independent comparison.
 
 ## Correctness rules

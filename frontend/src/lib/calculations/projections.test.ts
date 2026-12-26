@@ -122,57 +122,64 @@ describe("dashboard projection", () => {
   });
 });
 
-it("reconciles federal withholding independently from payroll taxes", () => {
-  const result = reconcileRecords(
-    2026,
-    records({
-      paychecks: [
-        paycheck({
-          gross_wages: "60000",
-          bonus: "1000",
-          federal_withholding: "5900",
-          total_pretax_deductions: "1000",
-        }),
-        paycheck({ id: 2, pay_date: "2025-10-30", gross_wages: "20000" }),
-      ],
-      pensions: [
-        {
-          id: 1,
-          pay_date: "2026-06-01",
-          gross_amount: "12000",
-          pretax_deductions: "1000",
-          posttax_deductions: "0",
-          taxable_amount: "11000",
-          federal_withholding: "1000",
-          net_amount: "10000",
-          source_description: null,
-          notes: null,
-          created_at: "2026-06-01",
-          updated_at: "2026-06-01",
-        },
-      ],
-      non_taxable_income: [
-        { id: 1, pay_date: "2026-01-01", amount: "1000", source_type: null, notes: null },
-      ],
-    }),
-    {
-      filing_status: "single",
-      use_standard_deduction: true,
-      itemized_deduction_amount: 0,
-      age_65_plus: false,
-      num_children: 0,
-    },
-    "2026-11-01",
-  );
-  // Rev. Proc. 2025-32: taxable income $54,900 ($71,000 AGI − $16,100 deduction).
-  // $5,800 through the 12% bracket plus $4,500 × 22% = $6,790.
-  expect(Number(result.w2_gross)).toBe(61000);
-  expect(Number(result.total_household_income)).toBe(74000);
-  expect(Number(result.total_tax_liability)).toBe(6790);
-  expect(Number(result.fica_taxes.total_fica)).toBe(4666.5);
-  expect(Number(result.refund_or_owed)).toBe(110);
-  expect(result.result_status).toBe("REFUND");
-});
+it.each([
+  ["5900", 110, "REFUND"],
+  ["5790", 0, "EVEN"],
+  ["5690", -100, "OWED"],
+])(
+  "reconciles federal withholding independently from payroll taxes at $%s",
+  (withheld, balance, status) => {
+    const result = reconcileRecords(
+      2026,
+      records({
+        paychecks: [
+          paycheck({
+            gross_wages: "60000",
+            bonus: "1000",
+            federal_withholding: withheld,
+            total_pretax_deductions: "1000",
+          }),
+          paycheck({ id: 2, pay_date: "2025-10-30", gross_wages: "20000" }),
+        ],
+        pensions: [
+          {
+            id: 1,
+            pay_date: "2026-06-01",
+            gross_amount: "12000",
+            pretax_deductions: "1000",
+            posttax_deductions: "0",
+            taxable_amount: "11000",
+            federal_withholding: "1000",
+            net_amount: "10000",
+            source_description: null,
+            notes: null,
+            created_at: "2026-06-01",
+            updated_at: "2026-06-01",
+          },
+        ],
+        non_taxable_income: [
+          { id: 1, pay_date: "2026-01-01", amount: "1000", source_type: null, notes: null },
+        ],
+      }),
+      {
+        filing_status: "single",
+        use_standard_deduction: true,
+        itemized_deduction_amount: 0,
+        age_65_plus: false,
+        num_children: 0,
+      },
+      "2026-11-01",
+    );
+    // Rev. Proc. 2025-32: taxable income $54,900 ($71,000 AGI − $16,100 deduction).
+    // $5,800 through the 12% bracket plus $4,500 × 22% = $6,790.
+    expect(Number(result.w2_gross)).toBe(61000);
+    expect(Number(result.total_household_income)).toBe(74000);
+    expect(Number(result.total_tax_liability)).toBe(6790);
+    expect(Number(result.fica_taxes.total_fica)).toBe(4666.5);
+    expect(Number(result.refund_or_owed)).toBe(balance);
+    expect(result.result_status).toBe(status);
+  },
+);
 
 it("projects pretax pension deductions and compares the two selected tax years", () => {
   const projected = projectYear({
