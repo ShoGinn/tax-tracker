@@ -7,4 +7,20 @@
     "directory": "./dist",
     "not_found_handling": "single-page-application",
   },
+  "env": {
+    "production": {
+      "name": "tax-tracker",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        { "pattern": "shoginn.dev/workers/tax-tracker", "zone_name": "shoginn.dev" },
+        { "pattern": "shoginn.dev/workers/tax-tracker/*", "zone_name": "shoginn.dev" },
+      ],
+      "assets": {
+        "directory": "./dist",
+        "base_path": "/workers/tax-tracker",
+        "not_found_handling": "single-page-application",
+      },
+    },
+  },
 }
