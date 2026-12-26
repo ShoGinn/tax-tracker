@@ -1,12 +1,14 @@
 # Mid-Year W-4 Change Optimization Plan
 
+> Historical design notes from May 2026. Tax Tracker now runs mid-year W-4 planning in the browser. The proposed server routes below have been retired. See the [current workflow](../README.md#workflows) and [browser calculation entry point](../frontend/src/lib/calculations/w4.ts).
+
 ## Purpose
 
 Add support for W-4 optimization when withholding settings change partway through the tax year.
 
 Current behavior assumes a single full-year withholding profile. This feature will model year-to-date actuals plus remaining-pay-period recommendations.
 
-## Current Implementation Status (May 2026)
+## Implementation Status in May 2026
 
 Implemented backend path:
 
@@ -143,11 +145,7 @@ Service additions in services/w4_calculator.py:
 
 ## Integration Points
 
-- services/tax_calculator.py for liability projection consistency
-- services/w4_withholding.py for Publication 15-T withholding math
-- api/w4.py for endpoint wiring
-- tests/unit/test_w4_calculator.py and tests/unit/test_w4_withholding.py for correctness
-- tests/integration/test_api_w4_extended.py for end-to-end behavior
+The browser app implements the live mid-year workflow. Its tax and withholding paths live under `frontend/src/lib/calculations/`; `frontend/src/pages/W4Page.tsx` collects inputs and displays recommendations. The calculation tests and `frontend/e2e/tax-workflow.spec.ts` exercise the browser implementation. The Python W-4 planner remains a standalone reference.
 
 ## Validation Rules
 

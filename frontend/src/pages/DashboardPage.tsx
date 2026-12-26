@@ -2,11 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 
 import { apiClient } from "../lib/api/client";
+import { localCalendarDate } from "../lib/calendar";
 import { formatCurrency, isFiniteAmount, parseDecimalString } from "../lib/money";
 
-const currentYear = new Date().getFullYear();
-
 export const DashboardPage = () => {
+  const asOfDate = localCalendarDate();
+  const currentYear = Number(asOfDate.slice(0, 4));
   const { data: yearsData } = useQuery({
     queryKey: ["available-tax-years"],
     queryFn: apiClient.getAvailableYears,
@@ -17,13 +18,18 @@ export const DashboardPage = () => {
     : (yearsData?.latest_year ?? currentYear);
 
   const summaryQuery = useQuery({
-    queryKey: ["dashboard-summary", selectedYear],
+    queryKey: ["dashboard-summary", selectedYear, asOfDate],
     queryFn: async () => {
-      const [paychecks, pensions, nonTaxableIncome] = await Promise.all([
+      const [wageRecords, pensionRecords, benefitRecords] = await Promise.all([
         apiClient.listPaychecks(selectedYear),
         apiClient.listPensions(selectedYear),
         apiClient.listNonTaxableIncome(selectedYear),
       ]);
+
+      const recorded = ({ pay_date }: { pay_date: string }) => pay_date <= asOfDate;
+      const paychecks = wageRecords.filter(recorded);
+      const pensions = pensionRecords.filter(recorded);
+      const nonTaxableIncome = benefitRecords.filter(recorded);
 
       const w2Gross = paychecks.reduce(
         (total, paycheck) =>
@@ -67,7 +73,7 @@ export const DashboardPage = () => {
   });
 
   const projectionQuery = useQuery({
-    queryKey: ["dashboard-projection", selectedYear],
+    queryKey: ["dashboard-projection", selectedYear, asOfDate],
     queryFn: () => apiClient.getDashboardProjection(selectedYear),
   });
 
@@ -117,10 +123,10 @@ export const DashboardPage = () => {
     summary.counts.paychecks + summary.counts.pensions + summary.counts.nonTaxable > 0;
   const balanceLabel =
     projectedBalance > 0
-      ? "Projected refund"
+      ? "Projected federal income tax refund"
       : projectedBalance < 0
-        ? "Projected amount due"
-        : "Projected balance";
+        ? "Projected federal income tax due"
+        : "Projected federal income tax balance";
   const balanceTone =
     projectedBalance > 0
       ? "plan-status--positive"
@@ -132,6 +138,12 @@ export const DashboardPage = () => {
     <div className="dashboard-page">
       <section className={`plan-status ${balanceTone}`} aria-labelledby="plan-status-heading">
         <div className="plan-status-copy">
+          {yearsData && selectedYear !== currentYear && (
+            <p className="plan-status-detail">
+              Tax data for {currentYear} is unavailable. Showing the latest supported year,{" "}
+              {selectedYear}.
+            </p>
+          )}
           <div className="status-kicker-row">
             <span className="status-kicker">{selectedYear} outlook</span>
             <span className="live-badge">
@@ -155,6 +167,12 @@ export const DashboardPage = () => {
                 ? "Estimating your full-year income and federal withholding…"
                 : "A projection could not be calculated yet. Check your records and try again."}
           </p>
+          {projection && (
+            <p className="plan-status-detail">
+              This balance excludes Additional Medicare Tax and its withholding credit (
+              <a href="https://www.irs.gov/instructions/i8959">IRS Form 8959</a>).
+            </p>
+          )}
         </div>
         <div className="plan-status-action">
           <span>Next best step</span>
@@ -229,7 +247,7 @@ export const DashboardPage = () => {
                 </strong>
               </div>
               <div>
-                <span>Projected payroll taxes (FICA)</span>
+                <span>Projected payroll taxes (includes Additional Medicare)</span>
                 <strong>
                   {formatCurrency(parseDecimalString(projection.projected.fica_liability))}
                 </strong>
@@ -256,8 +274,10 @@ export const DashboardPage = () => {
               </div>
               <p>
                 {projection.is_current_year
-                  ? `Based on records through ${projection.as_of_date} and remaining pay periods. Income and federal withholding continue at their separate recorded averages, including any bonuses.`
-                  : `Based on the complete ${selectedYear} tax year.`}
+                  ? `Based on records through ${projection.as_of_date} and remaining pay periods. Recurring income and federal withholding continue at recorded averages. Booked bonuses are included once.`
+                  : `Based on the records entered for ${selectedYear}.`}{" "}
+                Payroll tax uses gross W-2 wages and one Social Security cap. Refundable credits and
+                the enhanced senior deduction are outside this estimate.
               </p>
             </div>
           )}

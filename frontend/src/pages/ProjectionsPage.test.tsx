@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiClient } from "../lib/api/client";
+import { compareYears } from "../lib/calculations/projections";
 import { ProjectionsPage } from "./ProjectionsPage";
 
 vi.mock("../lib/api/client", () => ({
@@ -104,9 +105,36 @@ describe("ProjectionsPage – rate display", () => {
     fireEvent.submit(form!);
 
     await waitFor(() => {
-      expect(screen.getByText("Total tax liability")).toBeInTheDocument();
+      expect(screen.getByText("Combined federal income and payroll taxes")).toBeInTheDocument();
     });
     expect(screen.getByText("$15,110.00")).toBeInTheDocument();
+  });
+
+  it("shows a dollar change and explains when a zero base makes the percentage unavailable", async () => {
+    vi.mocked(apiClient.compareYears).mockImplementation(async (data) => compareYears(data));
+    vi.mocked(apiClient.getConfig).mockResolvedValue({
+      filing_status: "single",
+      num_children: 0,
+      use_standard_deduction: true,
+      itemized_deduction_amount: "0",
+      age_65_plus: false,
+      w2_pay_frequency: "monthly",
+    });
+    renderWithQueryClient();
+
+    fireEvent.click(screen.getByRole("button", { name: "Year Comparison" }));
+    await waitFor(() => expect(screen.getByLabelText("Filing status")).toHaveValue("single"));
+    fireEvent.change(screen.getByLabelText("Base year"), { target: { value: "2025" } });
+    fireEvent.change(screen.getByLabelText("Comparison year"), { target: { value: "2026" } });
+    fireEvent.change(screen.getByLabelText("Base year W-2 gross"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Comparison year W-2 gross"), {
+      target: { value: "30000" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Compare years" }));
+
+    expect(
+      await screen.findByText(/\+\$13,900\.00 \(percentage unavailable for a zero base\)/),
+    ).toBeInTheDocument();
   });
 
   it("loads the complete saved profile into both projection tabs", async () => {

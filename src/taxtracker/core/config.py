@@ -1,6 +1,5 @@
 """Application configuration and settings."""
 
-import datetime as dt
 from decimal import Decimal
 from enum import StrEnum
 from importlib.resources import files
@@ -9,8 +8,6 @@ from typing import Final
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
-from taxtracker import __version__
 
 
 def _default_data_dir() -> Path:
@@ -31,20 +28,11 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
+        extra="ignore",
     )
-
-    # Application
-    app_name: str = "Tax Tracker"
-    app_version: str = __version__
-    debug: bool = False
 
     # Data directory - can be overridden for testing
     data_dir: Path = Field(default_factory=_default_data_dir)
-
-    # API
-    api_host: str = "127.0.0.1"
-    api_port: int = 8000
-    max_upload_bytes: int = 5 * 1024 * 1024
 
     def get_data_file(self, file_type: DataFileType, year: int) -> Path:
         """Get path to a data file for a given year.
@@ -63,16 +51,3 @@ class Settings(BaseSettings):
 
 # Global settings instance
 settings: Final[Settings] = Settings()
-
-
-TAX_FILING_DEADLINE_MONTH: Final[int] = 4  # April
-
-
-def current_tax_year() -> int:
-    """Return the current tax year based on today's date.
-
-    During tax filing season (Jan-Apr), returns the previous year since most
-    users are filing for that year. After April, returns the current year.
-    """
-    today = dt.datetime.now(tz=dt.UTC).date()
-    return today.year if today.month > TAX_FILING_DEADLINE_MONTH else today.year - 1

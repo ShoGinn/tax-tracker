@@ -14,19 +14,11 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: [
-    {
-      command: "uv run uvicorn taxtracker.cli.app:app --host 127.0.0.1 --port 8000",
-      cwd: "..",
-      url: "http://127.0.0.1:8000/health",
-      reuseExistingServer: !process.env.CI,
-      timeout: 120_000,
-    },
-    {
-      command: "pnpm dev --host 127.0.0.1 --port 5173",
-      url: "http://127.0.0.1:5173",
-      reuseExistingServer: !process.env.CI,
-      timeout: 120_000,
-    },
-  ],
+  webServer: {
+    command: "pnpm build && pnpm preview --ip 127.0.0.1 --port 5173",
+    url: "http://127.0.0.1:5173",
+    reuseExistingServer: false,
+    timeout: 120_000,
+    env: { WRANGLER_SEND_METRICS: "false" },
+  },
 });

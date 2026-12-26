@@ -84,6 +84,14 @@ FILING_STATUSES = [
 BRACKET_INDICES = list(range(6))  # 6 thresholds (brackets 0-5, bracket 6 has no threshold)
 
 
+def test_snapshot_covers_every_supported_tax_year() -> None:
+    """Require a comparison for every tax year the application ships."""
+    supported = {str(year) for year in get_available_years()}
+    assert supported, "No tax years are installed"
+    missing = supported - set(SNAPSHOT_YEARS)
+    assert not missing, f"PSLmodels snapshot is missing supported years: {sorted(missing)}"
+
+
 def _needs_snapshot(years: list[str]) -> pytest.MarkDecorator:
     """Return skipif marker when snapshot has no years."""
     return pytest.mark.skipif(
