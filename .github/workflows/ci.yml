@@ -220,6 +220,29 @@ jobs:
           test "$HAS_FAILURE" = false
           test "$HAS_CANCELLED" = false
 
+  deploy-cloudflare:
+    name: Deploy Cloudflare Worker
+    runs-on: ubuntu-24.04
+    needs: ci-success
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.ci-success.result == 'success' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+          cache: 'pnpm'
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install frontend dependencies
+        run: pnpm --dir frontend install --frozen-lockfile
+      - name: Deploy Tax Tracker
+        run: pnpm --dir frontend run deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
   release:
     runs-on: ubuntu-24.04
     needs: ci-success

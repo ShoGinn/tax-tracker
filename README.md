@@ -36,7 +36,11 @@ just frontend-test-e2e
 just app
 ```
 
-`just app` serves the built SPA through Wrangler's local Cloudflare runtime. Playwright also uses this runtime, including the SPA fallback and static headers. For an authorized Cloudflare release, use `pnpm --dir frontend run deploy` after checking the expected account and the `workers.dev` address. The command audits frontend dependencies before building and deploying. The configuration is in [frontend/wrangler.jsonc](frontend/wrangler.jsonc).
+`just app` serves the built SPA through Wrangler's local Cloudflare runtime. Playwright also uses this runtime, including the SPA fallback and static headers.
+
+GitHub Actions deploys the `tax-tracker` Worker after the required CI checks pass on a push to `main`. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the repository's Actions secrets. Scope the token to the account that owns the Worker and grant Workers edit access. Use one production trigger for this Worker.
+
+The workflow runs `pnpm --dir frontend run deploy`, which audits frontend dependencies, builds the app, and deploys using [frontend/wrangler.jsonc](frontend/wrangler.jsonc). For an authorized manual release, run the same command after confirming the account and `workers.dev` destination.
 
 The browser build reads the shared tables in `tax-data/`. Install the Python verification tools with `uv sync --locked --dev` and run `just test` to compare the tables with IRS, SSA, and PSLmodels values. The Cloudflare deployment consists of `frontend/dist`.
 
