@@ -176,7 +176,7 @@ function csvAmount(value: string, field: string): string {
   if (!/^(?:\+?\$?|\$\+)(?:\d{1,3}(?:,\d{3})+(?:\.\d*)?|\d+(?:\.\d*)?|\.\d+)$/.test(value)) {
     throw new Error(`Invalid amount for ${field}: use a non-negative dollar amount.`);
   }
-  return value.replaceAll(",", "").replace("$", "");
+  return value.replaceAll(",", "").replaceAll("$", "");
 }
 
 export function csvRecord(type: CsvImportType, source: Record<string, string>) {

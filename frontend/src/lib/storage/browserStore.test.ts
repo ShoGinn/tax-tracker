@@ -518,6 +518,18 @@ describe("browserStore", () => {
     ]);
   });
 
+  it("rejects repeated currency symbols without creating a paycheck or employer", async () => {
+    const file = csvFile("employer_name,pay_date,gross_wages\nExample,2026-01-15,$$100.00");
+
+    await expect(browserStore.importCsv("paychecks", file)).resolves.toMatchObject({
+      imported: 0,
+      skipped: 1,
+      errors: [{ row: 2, error: expect.stringMatching(/invalid amount/i) }],
+    });
+    await expect(browserStore.listEmployers()).resolves.toEqual([]);
+    await expect(browserStore.listPaychecks()).resolves.toEqual([]);
+  });
+
   it("rolls back an employer created solely for a rejected CSV paycheck", async () => {
     const file = csvFile(
       "employer_name,pay_date,gross_wages,deduction_401k\nExample,2026-01-15,100,200",
