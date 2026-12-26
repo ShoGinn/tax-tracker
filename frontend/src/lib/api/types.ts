@@ -5,7 +5,9 @@ export interface EmployerResponse {
   name: string;
   ein: string | null;
   start_date: string;
+  start_date_inferred?: true;
   end_date: string | null;
+  pay_frequency?: W2PayFrequency;
   notes: string | null;
 }
 
@@ -14,6 +16,7 @@ export interface EmployerCreate {
   ein?: string | null;
   start_date: string;
   end_date?: string | null;
+  pay_frequency?: W2PayFrequency | null;
   notes?: string | null;
 }
 export type EmployerUpdate = Partial<EmployerCreate>;
@@ -140,6 +143,7 @@ export type FilingStatus =
 
 export interface TaxCalculationRequest {
   w2_gross_income?: string;
+  w2_pretax_deductions?: string;
   pension_gross_income?: string;
   filing_status: FilingStatus;
   age_65_plus?: boolean;
@@ -209,7 +213,10 @@ export interface W4OptimizeRequest {
   num_children?: number;
   age_65_plus?: boolean;
   other_annual_income?: string;
+  other_annual_withholding?: string;
   itemized_deductions?: string;
+  use_standard_deduction?: boolean;
+  available_pay_per_paycheck?: DecimalString;
   target_refund?: string;
   year?: number;
 }
@@ -232,6 +239,9 @@ export interface W4Recommendation {
 }
 
 export interface W4OptimizeResponse {
+  projected_total_withholding?: DecimalString;
+  withholding_target_difference?: DecimalString;
+  target_attainable?: boolean;
   year: number;
   filing_status: string;
   total_w2_income: DecimalString;
@@ -254,10 +264,12 @@ export interface EmployerRemainingOverride {
 }
 
 export interface MidYearDBW4OptimizeRequest {
+  w2_pay_frequency?: W2PayFrequency;
   tax_year: number;
   filing_status: FilingStatus;
   as_of_date?: string;
   remaining_pay_periods: number;
+  remaining_pay_periods_is_manual?: boolean;
   remaining_pension_periods?: number;
   remaining_non_taxable_periods?: number;
   num_children?: number;
@@ -403,8 +415,8 @@ export interface CompareYearsRequest {
 export interface YearComparisonEntry {
   from_year: number;
   to_year: number;
-  income_change: { amount: number; percentage: number };
-  tax_change: { amount: number; percentage: number };
+  income_change: { amount: number; percentage: number | null };
+  tax_change: { amount: number; percentage: number | null };
   effective_rate_change: { amount: number; from: number; to: number };
   marginal_bracket_change: { from: number; to: number; moved_bracket: boolean };
 }

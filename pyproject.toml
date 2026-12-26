@@ -8,19 +8,12 @@ requires-python = ">=3.14"
 version = "1.12.3"
 
 dependencies = [
-    "fastapi>=0.141.1",
     "pydantic-settings>=2.14.2",
     "pydantic>=2.13.4",
-    "python-dateutil>=2.9.0.post0",
-    "python-multipart>=0.0.32",
-    "uvicorn[standard]>=0.52.1",
 ]
 
 [project.optional-dependencies]
 build = ["uv>=0.12.1"]
-
-[project.scripts]
-taxtracker = "taxtracker.cli.app:main"
 
 [build-system]
 build-backend = "uv_build"
@@ -65,7 +58,6 @@ addopts = [
     "--strict-markers",
     "-v",
 ]
-asyncio_mode = "auto"
 markers = [
     "integration: Integration tests",
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
@@ -149,7 +141,6 @@ select = [
     "PL",  # pylint
     # "TRY",  # tryceratops
     # "NPY",  # NumPy-specific rules
-    "FAST", # flake8-fastapi
     "FURB", # refurb
     "LOG",  # flake8-logging
     "PERF", # perflint
@@ -174,12 +165,10 @@ select = [
 
 [dependency-groups]
 dev = [
-    "httpx2>=2.10.0",
+    "click>=8.5.1",
     "pre-commit>=4.6.1",
-    "pytest-asyncio>=1.4.0",
     "pytest-cov>=7.1.0",
     "pytest>=9.1.1",
     "ruff>=0.16.2",
     "ty>=0.0.69",
-    "types-python-dateutil>=2.9.0.20260807",
 ]

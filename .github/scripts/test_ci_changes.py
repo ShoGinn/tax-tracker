@@ -14,41 +14,40 @@ from ci_changes import FILTERS, changed_paths, detect_jobs, main, select_jobs
 
 
 class TestCIChanges(unittest.TestCase):
-    def test_ci_editor_and_docs_changes_skip_product_jobs(self) -> None:
-        for path in [
-            ".github/workflows/ci.yml",
-            ".github/scripts/ci_changes.py",
-            ".zed/settings.json",
-            "docs/setup.md",
-        ]:
+    def test_editor_and_docs_changes_skip_product_jobs(self) -> None:
+        for path in [".zed/settings.json", "docs/setup.md", "README.md"]:
             with self.subTest(path=path):
                 self.assertFalse(any(select_jobs([path]).values()))
 
-    def test_frontend_changes_cover_browser_and_container(self) -> None:
-        for path in ["frontend/src/app.tsx", "frontend/e2e/workflow.spec.ts", "frontend/pnpm-lock.yaml", ".nvmrc"]:
+    def test_ci_runner_and_selector_changes_cover_product_jobs(self) -> None:
+        for path in [".github/workflows/ci.yml", ".github/scripts/ci_changes.py"]:
+            with self.subTest(path=path):
+                self.assertTrue(all(select_jobs([path]).values()))
+
+    def test_frontend_changes_cover_browser(self) -> None:
+        paths = ["frontend/src/app.tsx", "frontend/e2e/workflow.spec.ts", "frontend/pnpm-lock.yaml", ".nvmrc"]
+        for path in paths:
             with self.subTest(path=path):
                 jobs = select_jobs([path])
                 self.assertTrue(jobs["frontend"])
                 self.assertTrue(jobs["e2e"])
-                self.assertTrue(jobs["container"])
                 self.assertFalse(jobs["test"])
                 self.assertFalse(jobs["security"])
 
-    def test_backend_runtime_changes_cover_browser(self) -> None:
+    def test_reference_api_changes_skip_browser(self) -> None:
         jobs = select_jobs(["src/taxtracker/api/taxes.py"])
         self.assertTrue(jobs["test"])
         self.assertTrue(jobs["typecheck"])
-        self.assertTrue(jobs["e2e"])
-        self.assertTrue(jobs["container"])
+        self.assertFalse(jobs["e2e"])
         self.assertFalse(jobs["frontend"])
         self.assertFalse(jobs["psl"])
 
-    def test_python_dependencies_cover_security_and_runtime(self) -> None:
+    def test_python_dependencies_cover_reference_checks(self) -> None:
         jobs = select_jobs(["uv.lock"])
         self.assertTrue(jobs["security"])
         self.assertTrue(jobs["test"])
         self.assertTrue(jobs["typecheck"])
-        self.assertTrue(jobs["e2e"])
+        self.assertFalse(jobs["e2e"])
         self.assertTrue(jobs["psl"])
         self.assertFalse(jobs["frontend"])
 
@@ -68,21 +67,29 @@ class TestCIChanges(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(select_jobs([path])["psl"])
 
-    def test_container_inputs_skip_browser(self) -> None:
-        for path in ["Dockerfile", ".dockerignore", "README.md"]:
+    def test_shared_tax_inputs_cover_browser(self) -> None:
+        for path in ["src/taxtracker/data/tax_brackets_2026.json", "tests/data/pslmodels_snapshot.json"]:
             with self.subTest(path=path):
                 jobs = select_jobs([path])
-                self.assertTrue(jobs["container"])
-                self.assertFalse(jobs["e2e"])
+                self.assertTrue(jobs["frontend"])
+                self.assertTrue(jobs["e2e"])
+                self.assertTrue(jobs["psl"])
+
+    def test_frontend_dependency_changes_request_audit(self) -> None:
+        for path in ["frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/pnpm-workspace.yaml"]:
+            with self.subTest(path=path):
+                self.assertTrue(select_jobs([path])["frontend_security"])
+        self.assertFalse(select_jobs(["frontend/src/app.tsx"])["frontend_security"])
 
     def test_unknown_paths_run_everything(self) -> None:
         self.assertTrue(all(select_jobs(["new-runtime-config.json"]).values()))
 
     def test_mixed_changes_combine_jobs(self) -> None:
-        jobs = select_jobs([".github/workflows/ci.yml", "frontend/src/app.tsx", "tests/unit/test_tax_calculator.py"])
+        jobs = select_jobs(["frontend/src/app.tsx", "tests/unit/test_tax_calculator.py"])
         self.assertTrue(jobs["frontend"])
         self.assertTrue(jobs["test"])
         self.assertTrue(jobs["e2e"])
+        self.assertFalse(jobs["security"])
 
     def test_empty_diff_skips_product_jobs(self) -> None:
         self.assertFalse(any(select_jobs([]).values()))

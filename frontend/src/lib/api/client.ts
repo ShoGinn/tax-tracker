@@ -1,137 +1,57 @@
 import type {
   AppConfigUpdate,
-  AvailableYearsResponse,
   CompareYearsRequest,
-  CompareYearsResponse,
   CsvImportType,
-  DashboardProjectionResponse,
   EmployerCreate,
   EmployerUpdate,
   FilingStatus,
   MidYearDBW4OptimizeRequest,
   MidYearPeriodSuggestionRequest,
-  MidYearPeriodSuggestionResponse,
-  MidYearW4OptimizeResponse,
   NonTaxableIncomeCreate,
   NonTaxableIncomeUpdate,
   PaycheckCreate,
   PaycheckUpdate,
   ProjectYearRequest,
-  ProjectYearResponse,
   Retirement1099RCreate,
   Retirement1099RUpdate,
   TaxCalculationRequest,
-  TaxCalculationResponse,
-  TaxReconciliationResponse,
   W4OptimizeRequest,
-  W4OptimizeResponse,
   WithholdingCalcRequest,
-  WithholdingCalcResponse,
 } from "./types";
+import { localCalendarDate } from "../calendar";
 import { browserStore } from "../storage/browserStore";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
+import { suggestMidyearPeriods } from "../calculations/periods";
+import { compareYears, dashboardProjection, projectYear } from "../calculations/projections";
+import { calculateTaxes, getAvailableYears, reconcileRecords } from "../calculations/tax";
+import { calculateWithholding } from "../calculations/withholding";
+import { optimizeMidyearW4, optimizeW4 } from "../calculations/w4";
 
-type QueryValue = string | number | boolean | undefined;
-
-interface ApiRequestOptions {
-  method?: "GET" | "POST" | "PUT" | "DELETE";
-  query?: Record<string, QueryValue>;
-  body?: unknown | FormData;
-  signal?: AbortSignal;
-}
-
-export class ApiError extends Error {
-  readonly status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-  }
-}
-
-const buildUrl = (path: string, queryParams?: Record<string, QueryValue>) => {
-  const origin = typeof window === "undefined" ? "http://127.0.0.1:8000" : window.location.origin;
-  const url = API_BASE_URL
-    ? new URL(path.replace(/^\//, ""), `${API_BASE_URL.replace(/\/+$/, "")}/`)
-    : new URL(path, origin);
-
-  if (queryParams) {
-    for (const [key, value] of Object.entries(queryParams)) {
-      if (value !== undefined) {
-        url.searchParams.set(key, String(value));
-      }
-    }
-  }
-
-  return url;
+const asOfForYear = (year: number) => {
+  const date = localCalendarDate();
+  const current = Number(date.slice(0, 4));
+  if (year < current) return `${year}-12-31`;
+  if (year > current) return `${year}-01-01`;
+  return date;
 };
 
-const request = async <T>(path: string, options: ApiRequestOptions = {}): Promise<T> => {
-  const isMultipart = options.body instanceof FormData;
-  let requestBody: BodyInit | undefined;
-  if (options.body instanceof FormData) {
-    requestBody = options.body;
-  } else if (options.body !== undefined) {
-    requestBody = JSON.stringify(options.body);
-  }
-
-  const response = await fetch(buildUrl(path, options.query), {
-    method: options.method ?? "GET",
-    headers:
-      options.body !== undefined && !isMultipart
-        ? { "Content-Type": "application/json" }
-        : undefined,
-    body: requestBody,
-    signal: options.signal,
-  });
-
-  if (!response.ok) {
-    let detail = `Request failed with status ${response.status}`;
-    try {
-      const payload = (await response.json()) as { detail?: string };
-      if (payload.detail) {
-        detail = payload.detail;
-      }
-    } catch {
-      // Keep generic detail if response is not JSON.
-    }
-    throw new ApiError(detail, response.status);
-  }
-
-  return (await response.json()) as T;
-};
-
-const post = <T>(path: string, body: unknown, signal?: AbortSignal) =>
-  request<T>(path, { method: "POST", body, signal });
 export const apiClient = {
-  // Tax data
-  getAvailableYears: () => request<AvailableYearsResponse>("/taxes/tax-data/available-years"),
+  getAvailableYears: async () => getAvailableYears(),
 
-  // Tax calculation
-  calculateTaxes: (data: TaxCalculationRequest) =>
-    post<TaxCalculationResponse>("/taxes/calculate", data),
+  calculateTaxes: async (data: TaxCalculationRequest) => calculateTaxes(data),
   calculateFromDb: async (
     year: number,
-    params: {
+    options: {
       filing_status: FilingStatus;
       num_children: number;
       age_65_plus: boolean;
       use_standard_deduction: boolean;
       itemized_deduction_amount: number;
     },
-  ) =>
-    post<TaxReconciliationResponse>(`/taxes/reconcile-records/${year}`, {
-      ...(await browserStore.snapshot(year)),
-      options: {
-        filing_status: params.filing_status,
-        num_children: params.num_children,
-        age_65_plus: params.age_65_plus,
-        use_standard_deduction: params.use_standard_deduction,
-        itemized_deduction_amount: params.itemized_deduction_amount,
-      },
-    }),
+  ) => {
+    const asOfDate = localCalendarDate();
+    return reconcileRecords(year, await browserStore.snapshot(year), options, asOfDate);
+  },
 
   // Employers
   listEmployers: () => browserStore.listEmployers(),
@@ -158,34 +78,28 @@ export const apiClient = {
   updateNonTaxableIncome: (id: number, data: NonTaxableIncomeUpdate) =>
     browserStore.updateNonTaxableIncome(id, data),
   deleteNonTaxableIncome: (id: number) => browserStore.deleteNonTaxableIncome(id),
-  importCsv: (type: CsvImportType, file: File, _signal?: AbortSignal) =>
-    browserStore.importCsv(type, file),
+  importCsv: (type: CsvImportType, file: File) => browserStore.importCsv(type, file),
 
   // W-4
-  optimizeW4: (data: W4OptimizeRequest) => post<W4OptimizeResponse>("/w4/optimize", data),
+  optimizeW4: async (data: W4OptimizeRequest) => optimizeW4(data),
   suggestMidyearPeriods: async (data: MidYearPeriodSuggestionRequest) =>
-    post<MidYearPeriodSuggestionResponse>("/w4/suggest-periods", {
-      ...data,
-      ...(await browserStore.snapshot(data.tax_year)),
-    }),
+    suggestMidyearPeriods(
+      data,
+      await browserStore.snapshot(data.tax_year),
+      asOfForYear(data.tax_year),
+    ),
   optimizeMidyearW4: async (data: MidYearDBW4OptimizeRequest) =>
-    post<MidYearW4OptimizeResponse>("/w4/optimize-midyear", {
-      ...data,
-      ...(await browserStore.snapshot(data.tax_year)),
-    }),
-  calculateWithholding: (data: WithholdingCalcRequest) =>
-    post<WithholdingCalcResponse>("/w4/calculate-withholding", data),
+    optimizeMidyearW4(
+      { ...data, as_of_date: data.as_of_date || asOfForYear(data.tax_year) },
+      await browserStore.snapshot(data.tax_year),
+    ),
+  calculateWithholding: async (data: WithholdingCalcRequest) => calculateWithholding(data),
 
   // Projections
-  projectYear: (data: ProjectYearRequest) =>
-    post<ProjectYearResponse>("/projections/project-year", data),
-  compareYears: (data: CompareYearsRequest) =>
-    post<CompareYearsResponse>("/projections/compare-years", data),
+  projectYear: async (data: ProjectYearRequest) => projectYear(data),
+  compareYears: async (data: CompareYearsRequest) => compareYears(data),
   getDashboardProjection: async (year: number) =>
-    post<DashboardProjectionResponse>(
-      `/projections/dashboard/${year}`,
-      await browserStore.snapshot(year),
-    ),
+    dashboardProjection(year, await browserStore.snapshot(year), localCalendarDate()),
 
   // App config
   getConfig: () => browserStore.getConfig(),
