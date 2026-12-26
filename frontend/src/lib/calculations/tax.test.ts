@@ -17,6 +17,64 @@ describe("federal tax", () => {
     expect(Number(result.marginal_tax_rate)).toBe(12);
   });
 
+  it("combines taxable wages and pension before applying the child tax credit", () => {
+    // 2025 MFJ: Rev. Proc. 2024-40 brackets, Rev. Proc. 2025-32 §3.01 deduction and §2.03 credit.
+    // $130,000 − $31,500 = $98,500. $23,850 × 10% + $73,100 × 12% + $1,550 × 22% = $11,498.
+    const result = calculateTaxes({
+      tax_year: 2025,
+      filing_status: "married_filing_jointly",
+      w2_gross_income: "100000",
+      pension_gross_income: "30000",
+      non_taxable_income: "20000",
+      num_children: 2,
+    });
+    expect(Number(result.adjusted_gross_income)).toBe(130000);
+    expect(Number(result.taxable_income)).toBe(98500);
+    expect(Number(result.federal_tax_owed)).toBe(11498);
+    expect(Number(result.child_tax_credits)).toBe(4400);
+    expect(Number(result.total_tax_liability)).toBe(7098);
+    expect(Number(result.total_household_income)).toBe(150000);
+    expect(Number(result.fica_taxes.total_fica)).toBe(7650);
+  });
+
+  it("uses the head-of-household deduction and brackets for a filer with a child", () => {
+    // 2025: $75,000 − $23,625 deduction = $51,375. $17,000 × 10% + $34,375 × 12% = $5,825.
+    const result = calculateTaxes({
+      tax_year: 2025,
+      filing_status: "head_of_household",
+      w2_gross_income: "75000",
+      num_children: 1,
+    });
+    expect(Number(result.taxable_income)).toBe(51375);
+    expect(Number(result.federal_tax_owed)).toBe(5825);
+    expect(Number(result.total_tax_liability)).toBe(3625);
+  });
+
+  it("applies the top single bracket only to income above its threshold", () => {
+    // Rev. Proc. 2025-32 §4.01: $192,979.25 through $640,600, plus 37% of $43,300.
+    const result = calculateTaxes({
+      tax_year: 2026,
+      filing_status: "single",
+      w2_gross_income: "700000",
+    });
+    expect(Number(result.taxable_income)).toBe(683900);
+    expect(Number(result.federal_tax_owed)).toBe(209000.25);
+    expect(Number(result.marginal_tax_rate)).toBe(37);
+  });
+
+  it.each([
+    ["15750", 0, 0],
+    ["15751", 1, 0.1],
+  ])("taxes only wages above the 2025 single standard deduction for $%s", (wages, income, tax) => {
+    const result = calculateTaxes({
+      tax_year: 2025,
+      filing_status: "single",
+      w2_gross_income: wages,
+    });
+    expect(Number(result.taxable_income)).toBe(income);
+    expect(Number(result.federal_tax_owed)).toBe(tax);
+  });
+
   it.each([
     ["66500", 5800, 12],
     ["66500.01", 5800, 22],
@@ -76,6 +134,7 @@ describe("federal tax", () => {
     });
     expect(Number(itemized.deduction_amount)).toBe(21000);
     expect(Number(itemized.taxable_income)).toBe(39000);
+    expect(Number(itemized.federal_tax_owed)).toBe(4432);
   });
 
   it("rejects an unavailable year and impossible pre-tax deductions", () => {
@@ -92,6 +151,26 @@ describe("federal tax", () => {
 });
 
 describe("payroll taxes", () => {
+  it.each([
+    ["176100", 2553.45, 0, 13471.65],
+    ["200000", 2900, 0, 13818.2],
+    ["300000", 4350, 900, 16168.2],
+  ])(
+    "applies the 2025 Social Security and Medicare thresholds at $%s",
+    (wages, medicare, extra, total) => {
+      // SSA 2025 wage base $176,100 at 6.2%. IRS Topic 751: Medicare 1.45% and extra above $200,000.
+      const result = calculateTaxes({
+        tax_year: 2025,
+        filing_status: "single",
+        w2_gross_income: wages,
+      });
+      expect(Number(result.fica_taxes.social_security_tax)).toBe(10918.2);
+      expect(Number(result.fica_taxes.medicare_tax)).toBe(medicare);
+      expect(Number(result.fica_taxes.additional_medicare_tax)).toBe(extra);
+      expect(Number(result.fica_taxes.total_fica)).toBe(total);
+    },
+  );
+
   it("caps Social Security, keeps regular Medicare uncapped, and applies additional Medicare only to wages", () => {
     // SSA 2026 wage base $184,500; IRS Topic 751 and Additional Medicare Tax Q&A.
     const result = calculateTaxes({

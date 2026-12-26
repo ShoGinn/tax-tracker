@@ -48,22 +48,9 @@ frontend-format:
 frontend-check:
     cd frontend && pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 
-# Run full test suite (coverage threshold enforced by pytest config).
+# Verify the shipped tax tables.
 test:
     uv run pytest
-
-test-unit:
-    uv run pytest tests/unit
-
-test-integration:
-    uv run pytest tests/integration
-
-# Enforce a separate high bar for calculation and data services.
-test-services:
-    uv run pytest --override-ini='addopts=--cov=taxtracker.services.tax_calculator --cov=taxtracker.services.projections --cov=taxtracker.services.w4_calculator --cov=taxtracker.services.record_tax_calculator --cov-report=term-missing --cov-fail-under=90 -q'
-
-test-fast:
-    uv run pytest -m "not slow"
 
 test-file file:
     uv run pytest {{file}}
@@ -73,16 +60,16 @@ test-name file pattern:
 
 # Linting and formatting.
 lint:
-    uv run ruff check src/ tests/ scripts/
+    uv run ruff check tests/ scripts/
 
 lint-fix:
-    uv run ruff check --fix src/ tests/ scripts/
+    uv run ruff check --fix tests/ scripts/
 
 format:
-    uv run ruff format src/ tests/ scripts/
+    uv run ruff format tests/ scripts/
 
 format-check:
-    uv run ruff format --check src/ tests/ scripts/
+    uv run ruff format --check tests/ scripts/
 
 # Static type checking.
 typecheck:
@@ -105,7 +92,7 @@ test-psl:
     uv run pytest tests/unit/test_pslmodels_cross_check.py -v
 
 # CI-style local gates.
-check: format-check lint typecheck test-fast frontend-check
+check: format-check lint typecheck test frontend-check
 
 ci: lint typecheck test frontend-check
 

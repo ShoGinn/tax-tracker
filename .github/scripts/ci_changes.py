@@ -11,21 +11,18 @@ from pathlib import Path
 from typing import Any
 
 PYTHON_INPUTS = ("pyproject.toml", "uv.lock", ".python-version")
-BROWSER_INPUTS = ("frontend/**", ".nvmrc", "src/taxtracker/data/**", "tests/data/pslmodels_snapshot.json")
+TAX_DATA = "tax-data/**"
+BROWSER_INPUTS = ("frontend/**", ".nvmrc", TAX_DATA, "tests/data/pslmodels_snapshot.json")
 FILTERS = {
     "frontend": BROWSER_INPUTS,
     "e2e": BROWSER_INPUTS,
-    "test": ("src/**", "tests/**", "scripts/**", *PYTHON_INPUTS),
-    "typecheck": ("src/**", *PYTHON_INPUTS),
+    "test": (TAX_DATA, "tests/**", "scripts/**", *PYTHON_INPUTS),
+    "typecheck": ("scripts/**", *PYTHON_INPUTS),
     "security": ("pyproject.toml", "uv.lock"),
     "frontend_security": ("frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/pnpm-workspace.yaml"),
     "psl": (
-        "src/taxtracker/data/**",
-        "src/taxtracker/core/**",
-        "src/taxtracker/__init__.py",
-        "src/taxtracker/services/__init__.py",
-        "src/taxtracker/models/**",
-        "src/taxtracker/services/data_loader.py",
+        TAX_DATA,
+        "scripts/tax_data.py",
         "scripts/fetch_pslmodels_data.py",
         "tests/unit/test_pslmodels_cross_check.py",
         "tests/data/**",

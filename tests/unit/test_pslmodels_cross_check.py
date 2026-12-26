@@ -23,8 +23,8 @@ from typing import Any
 
 import pytest
 
-from taxtracker.models.tax_data import FilingStatus
-from taxtracker.services.data_loader import (
+from scripts.tax_data import (
+    FilingStatus,
     get_available_years,
     load_fica_limits_model,
     load_tax_brackets_model,

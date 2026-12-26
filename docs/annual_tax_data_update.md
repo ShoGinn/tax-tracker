@@ -32,8 +32,8 @@ uv run python scripts/fetch_pslmodels_data.py draft --year YYYY --dry-run
 ```
 
 This creates:
-- `src/taxtracker/data/tax_brackets_YYYY.json` (marked as DRAFT)
-- `src/taxtracker/data/fica_limits_YYYY.json` (marked as DRAFT)
+- `tax-data/tax_brackets_YYYY.json` (marked as DRAFT)
+- `tax-data/fica_limits_YYYY.json` (marked as DRAFT)
 
 The script prints a verification checklist of every value to cross-check against IRS sources. **Do not skip verification** — PSLmodels is a cross-reference, not the source of truth.
 
@@ -46,7 +46,7 @@ If PSLmodels doesn't yet have data for the new year, proceed with manual creatio
 
 ### 4. Create Tax Brackets Data File (Manual)
 
-Create `src/taxtracker/data/tax_brackets_YYYY.json` (or verify the draft from step 3):
+Create `tax-data/tax_brackets_YYYY.json` (or verify the draft from step 3):
 
 ```json
 {
@@ -81,7 +81,7 @@ Create `src/taxtracker/data/tax_brackets_YYYY.json` (or verify the draft from st
 
 ### 5. Create FICA Limits Data File (Manual)
 
-Create `src/taxtracker/data/fica_limits_YYYY.json` (or verify the draft from step 3):
+Create `tax-data/fica_limits_YYYY.json` (or verify the draft from step 3):
 
 ```json
 {
@@ -151,7 +151,7 @@ Add the year to existing parametrized structural tests in `TestDataIntegrity`.
 
 ### 8. Add Calculation Verification Scenarios
 
-Add at least 2-3 calculation scenarios to `tests/unit/test_irs_calculation_verification.py`:
+Add calculation scenarios to `frontend/src/lib/calculations/tax.test.ts` using independently calculated expected values:
 - Single filer with standard deduction
 - MFJ with children
 - FICA at the new wage base
@@ -159,7 +159,6 @@ Add at least 2-3 calculation scenarios to `tests/unit/test_irs_calculation_verif
 ### 9. Update Documentation
 
 - Add the new year to `docs/irs_data_sources.md` with full citation tables
-- Update `test_scenarios.json` if needed
 
 ### 10. Update PSLmodels Snapshot
 
@@ -181,17 +180,17 @@ uv run pytest tests/unit/test_pslmodels_cross_check.py -v
 # Validation tests (quick check)
 uv run pytest tests/unit/test_irs_data_validation.py -v
 
-# Calculation verification
-uv run pytest tests/unit/test_irs_calculation_verification.py -v
+# Browser calculations, types, lint, and build
+just frontend-check
 
-# Full suite
+# Full tax-data verification suite
 uv run pytest
 
 # PSLmodels cross-check
 uv run pytest tests/unit/test_pslmodels_cross_check.py -v
 
 # Lint
-uv run ruff check src/ tests/ scripts/
+uv run ruff check tests/ scripts/
 ```
 
 ### 12. Manual Spot-Check
@@ -213,4 +212,4 @@ Compare the output against the system's calculation for the same inputs.
 
 Update the bracket and FICA inputs and register the year in `frontend/src/lib/calculations/tax.ts`. For paycheck withholding, use the year's IRS Publication 15-T Percentage Method schedules for automated payroll and Worksheet 1A. Update `frontend/src/lib/calculations/withholding-tables.ts` and any year-specific Form W-4 worksheet amounts used by the planner. Tax liability brackets and withholding schedules are separate published inputs.
 
-Refresh the independent PSLmodels snapshot as described above. The reference suite and browser tests require independent comparisons for the shipped years. The browser gate also checks verified provenance and runs withholding and itemized W-4 planning for every selectable year. Add independent examples for checked and unchecked Step 2(c), and for recommendations applied to the resulting payroll periods. Run `just frontend-check` and `just frontend-test-e2e` before releasing the static Cloudflare bundle.
+Refresh the independent PSLmodels snapshot as described above. The tax-data suite and browser tests require independent comparisons for the shipped years. The browser gate also checks verified provenance and runs withholding and itemized W-4 planning for every selectable year. Add independent examples for checked and unchecked Step 2(c), and for recommendations applied to the resulting payroll periods. Run `just frontend-check` and `just frontend-test-e2e` before releasing the static Cloudflare bundle.

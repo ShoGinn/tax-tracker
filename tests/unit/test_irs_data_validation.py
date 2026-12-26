@@ -24,7 +24,7 @@ from decimal import Decimal
 
 import pytest
 
-from taxtracker.services.data_loader import load_fica_limits_model, load_tax_brackets_model
+from scripts.tax_data import load_fica_limits_model, load_tax_brackets_model
 
 pytestmark = pytest.mark.unit
 

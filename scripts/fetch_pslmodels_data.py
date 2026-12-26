@@ -36,7 +36,7 @@ PSLMODELS_URL = "https://raw.githubusercontent.com/PSLmodels/Tax-Calculator/mast
 
 # Project paths (relative to this script's location)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_ROOT / "src" / "taxtracker" / "data"
+DATA_DIR = PROJECT_ROOT / "tax-data"
 TESTS_DATA_DIR = PROJECT_ROOT / "tests" / "data"
 
 # PSLmodels MARS -> our filing status mapping
