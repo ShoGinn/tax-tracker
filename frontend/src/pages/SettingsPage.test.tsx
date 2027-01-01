@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiClient } from "../lib/api/client";
 import { browserStore, taxTrackerDatabase } from "../lib/storage/browserStore";
@@ -21,6 +21,35 @@ const config = {
 };
 
 describe("SettingsPage", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([{ sha: "0123456789abcdef0123456789abcdef01234567" }, { sha: undefined }])(
+    "shows the build label only when a commit is supplied ($sha)",
+    async ({ sha }) => {
+      vi.stubEnv("VITE_BUILD_SHA", sha);
+      vi.mocked(apiClient.getConfig).mockResolvedValue(config);
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={client}>
+          <SettingsPage />
+        </QueryClientProvider>,
+      );
+
+      await screen.findByRole("heading", { name: "Browser Data" });
+      const buildLabel = screen.queryByText(/^Build /);
+      if (sha) {
+        const abbreviation = buildLabel?.textContent?.slice("Build ".length) ?? "";
+        expect(abbreviation).toMatch(/^[0-9a-f]{7,}$/);
+        expect(abbreviation.length).toBeLessThan(sha.length);
+        expect(sha.startsWith(abbreviation)).toBe(true);
+      } else {
+        expect(buildLabel).not.toBeInTheDocument();
+      }
+    },
+  );
+
   it("requires confirmation before replacing browser records and supports keyboard selection", async () => {
     const user = userEvent.setup();
     await taxTrackerDatabase.delete();
