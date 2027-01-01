@@ -10,6 +10,7 @@ type StagedBackup = ReturnType<typeof browserStore.prepareBackup> & { name: stri
 
 export const SettingsPage = () => {
   const queryClient = useQueryClient();
+  const buildSha: string | undefined = import.meta.env.VITE_BUILD_SHA;
 
   const configQuery = useQuery({
     queryKey: ["app-config"],
@@ -362,6 +363,7 @@ export const SettingsPage = () => {
             )}
           </div>
         </div>
+        {buildSha && <p className="settings-hint">Build {buildSha.slice(0, 7)}</p>}
       </div>
     </div>
   );

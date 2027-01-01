@@ -10,13 +10,13 @@
     "typecheck": "tsc -b",
     "lint": "oxlint .",
     "lint:fix": "oxlint . --fix",
-    "test": "vitest run",
+    "test": "vitest run && node --test scripts/check-build-sha.test.mjs",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "format": "oxfmt . --check",
     "format:fix": "oxfmt .",
     "preview": "wrangler dev --local",
-    "deploy": "pnpm audit --audit-level high && pnpm build --mode cloudflare && wrangler deploy --env production"
+    "deploy": "node scripts/check-build-sha.mjs && pnpm audit --audit-level high && pnpm build --mode cloudflare && wrangler deploy --env production"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.109.0",

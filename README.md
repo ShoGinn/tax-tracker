@@ -40,7 +40,13 @@ just app
 
 GitHub Actions deploys the `tax-tracker` Worker after the required CI checks pass on a push to `main`. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the repository's Actions secrets. Scope the token to the account that owns the Worker and grant Workers edit access. Use one production trigger for this Worker.
 
-The workflow runs `pnpm --dir frontend run deploy`, which audits frontend dependencies, builds the app, and deploys using [frontend/wrangler.jsonc](frontend/wrangler.jsonc). For an authorized manual release, run the same command after confirming the account and `workers.dev` destination.
+The workflow runs `pnpm --dir frontend run deploy`. The command checks that `VITE_BUILD_SHA` matches the checkout's full commit SHA before it audits frontend dependencies, builds the app, and deploys using [frontend/wrangler.jsonc](frontend/wrangler.jsonc). The **Profile & backup** page shows the short commit SHA of the deployed build.
+
+For an authorized manual release, start from a clean checkout and confirm the account and production route. Pass the checkout's commit SHA to the build:
+
+```bash
+VITE_BUILD_SHA="$(git rev-parse HEAD)" pnpm --dir frontend run deploy
+```
 
 The browser build reads the shared tables in `tax-data/`. Install the Python verification tools with `uv sync --locked --dev` and run `just test` to compare the tables with IRS, SSA, and PSLmodels values. The Cloudflare deployment consists of `frontend/dist`. The Cloudflare build reads the production asset base path from `frontend/wrangler.jsonc` and uses it for browser routing and asset URLs. Keep the production route patterns aligned with that base path. Local development uses `/`.
 
