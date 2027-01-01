@@ -38,7 +38,7 @@ just app
 
 `just app` serves the built SPA through Wrangler's local Cloudflare runtime. Playwright also uses this runtime, including the SPA fallback and static headers.
 
-GitHub Actions deploys the `tax-tracker` Worker after the required CI checks pass on a push to `main`. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the repository's Actions secrets. Scope the token to the account that owns the Worker and grant Workers edit access. Use one production trigger for this Worker.
+GitHub Actions deploys the `tax-tracker` Worker after the required CI checks pass on a push to `main`. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the repository's Actions secrets. Grant the CI token **Workers Scripts Write** for the account that owns the Worker and **Workers Routes Write** scoped only to the `shoginn.dev` zone. Wrangler uses the zone permission to apply the production routes. Use one production trigger for this Worker.
 
 The workflow runs `pnpm --dir frontend run deploy`. The command checks that `VITE_BUILD_SHA` matches the checkout's full commit SHA before it audits frontend dependencies, builds the app, and deploys using [frontend/wrangler.jsonc](frontend/wrangler.jsonc). The **Profile & backup** page shows the short commit SHA of the deployed build.
 
