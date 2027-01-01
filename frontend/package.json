@@ -19,7 +19,7 @@
     "deploy": "pnpm audit --audit-level high && pnpm build --mode cloudflare && wrangler deploy --env production"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.108.9",
+    "@tanstack/react-query": "^5.109.0",
     "decimal.js": "10.6.0",
     "dexie": "^4.4.7",
     "react": "^19.3.1",
