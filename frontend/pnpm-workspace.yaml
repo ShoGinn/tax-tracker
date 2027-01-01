@@ -1,3 +1,6 @@
 allowBuilds:
   esbuild: false
   workerd: false
+
+overrides:
+  "miniflare>ws": 8.23.4
